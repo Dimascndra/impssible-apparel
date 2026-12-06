@@ -18,6 +18,7 @@ import {
   Send,
   Eye
 } from 'lucide-react';
+import { BrandInput, BrandSelect } from '../../components/BrandInputs';
 
 const STATUS_COLUMNS: Array<'MENUNGGU' | 'PROSES' | 'REVISI' | 'SELESAI'> = [
   'MENUNGGU',
@@ -499,29 +500,30 @@ export const DesignWorkspace: React.FC = () => {
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
                       Status Desain
                     </label>
-                    <select
+                    <BrandSelect
+                      variant="dark"
                       value={editStatus}
                       onChange={(e: any) => setEditStatus(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-[#121214] border border-[#333] rounded-xl text-xs text-white focus:outline-none focus:border-[#ff1b1b]"
                     >
                       {STATUS_COLUMNS.map((st) => (
-                        <option key={st} value={st}>
+                        <option key={st} value={st} className="bg-[#121214] text-white">
                           {st}
                         </option>
                       ))}
-                    </select>
+                    </BrandSelect>
                   </div>
 
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
                       PIC Desainer
                     </label>
-                    <input
+                    <BrandInput
                       type="text"
+                      variant="dark"
                       placeholder="Nama desainer"
                       value={editDesigner}
                       onChange={(e) => setEditDesigner(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-[#121214] border border-[#333] rounded-xl text-xs text-white focus:outline-none focus:border-[#ff1b1b]"
+                      className="py-2.5"
                     />
                   </div>
 
@@ -529,12 +531,13 @@ export const DesignWorkspace: React.FC = () => {
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
                       Komputer Kerja
                     </label>
-                    <input
+                    <BrandInput
                       type="text"
+                      variant="dark"
                       placeholder="Contoh: PC-DESAIN-01"
                       value={editComputer}
                       onChange={(e) => setEditComputer(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-[#121214] border border-[#333] rounded-xl text-xs text-white focus:outline-none focus:border-[#ff1b1b]"
+                      className="py-2.5"
                     />
                   </div>
                 </div>
@@ -704,12 +707,13 @@ export const DesignWorkspace: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleSendMessage} className="flex gap-2">
-                  <input
+                  <BrandInput
                     type="text"
+                    variant="dark"
                     placeholder="Tulis pesan untuk admin instruksi..."
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
-                    className="flex-1 px-4 py-2.5 bg-[#121214] border border-[#333] rounded-xl text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#ff1b1b]"
+                    className="flex-1 px-4 py-2.5"
                   />
                   <button
                     type="submit"

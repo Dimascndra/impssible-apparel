@@ -1,27 +1,22 @@
 use axum::{
     extract::{Multipart, Path, State},
-    http::header,
     http::StatusCode,
     response::Response,
-    Json,
+    Extension, Json,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{FromRow, PgPool};
-use uuid::Uuid;
 
+use crate::auth::AuthSession;
 use crate::error::AppError;
 use crate::modules::master::{get_order_types_list, PublicOrderType};
 use crate::state::AppState;
+use crate::upload_security::{build_safe_media_response, save_verified_upload, UploadKind};
 
 pub const PRODUCTION_STAGES: &[&str] = &[
     "DESAIN", "APPROVAL", "PRINTING", "PRESS", "JAHIT", "QC", "PACKING", "SELESAI",
-];
-
-pub const REFERENCE_EXTENSIONS: &[&str] = &[
-    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf", ".cdr", ".ai", ".eps", ".svg",
-    ".psd", ".zip", ".rar", ".doc", ".docx", ".xls", ".xlsx", ".txt",
 ];
 
 #[derive(Debug, Clone, FromRow)]
@@ -261,21 +256,15 @@ pub async fn create_job(
         let name = field.name().unwrap_or_default().to_string();
         if name == "files" {
             let filename = field.file_name().unwrap_or("file.dat").to_string();
-            let mime = field.content_type().unwrap_or("application/octet-stream").to_string();
-            let ext = std::path::Path::new(&filename)
-                .extension()
-                .and_then(|s| s.to_str())
-                .map(|s| format!(".{}", s.to_lowercase()))
-                .unwrap_or_default();
-
-            if REFERENCE_EXTENSIONS.contains(&ext.as_str()) {
-                let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-                let size = data.len() as i64;
-                let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-                let dest_path = state.upload_dir.join(&stored_name);
-                let _ = std::fs::create_dir_all(&state.upload_dir);
-                let _ = std::fs::write(&dest_path, &data);
-                uploaded_files.push((filename, stored_name, mime, size));
+            let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
+            if let Ok((clean_name, stored_name, safe_mime, size)) = save_verified_upload(
+                &state.upload_dir,
+                &filename,
+                &data,
+                UploadKind::Reference,
+                "reference.dat",
+            ) {
+                uploaded_files.push((clean_name, stored_name, safe_mime.to_string(), size));
             }
         } else {
             let text = field.text().await.unwrap_or_default();
@@ -380,9 +369,43 @@ pub struct UpdateJobPayload {
 
 pub async fn update_job(
     State(state): State<AppState>,
+    Extension(session): Extension<AuthSession>,
     Path(id): Path<i64>,
     Json(payload): Json<UpdateJobPayload>,
 ) -> Result<Json<Value>, AppError> {
+    let is_design_role = session.role == "design";
+
+    if is_design_role
+        && (payload.spk.is_some()
+            || payload.customer.is_some()
+            || payload.qty.is_some()
+            || payload.deadline.is_some()
+            || payload.priority.is_some()
+            || payload.note.is_some())
+    {
+        return Err(AppError::Forbidden(
+            "Akun desainer hanya diizinkan memperbarui status, PIC desainer, dan komputer kerja.".to_string(),
+        ));
+    }
+
+    if let Some(q) = payload.qty {
+        if q <= 0 {
+            return Err(AppError::BadRequest("Jumlah qty harus minimal 1.".to_string()));
+        }
+    }
+
+    if let Some(ref st) = payload.status {
+        if !matches!(st.as_str(), "MENUNGGU" | "PROSES" | "REVISI" | "SELESAI") {
+            return Err(AppError::BadRequest("Status pekerjaan tidak valid.".to_string()));
+        }
+    }
+
+    if let Some(ref pr) = payload.priority {
+        if !matches!(pr.as_str(), "NORMAL" | "URGENT") {
+            return Err(AppError::BadRequest("Prioritas pekerjaan tidak valid.".to_string()));
+        }
+    }
+
     let updated: Option<i64> = sqlx::query_scalar(
         r#"
         UPDATE jobs
@@ -401,13 +424,13 @@ pub async fn update_job(
         "#
     )
     .bind(id)
-    .bind(payload.spk)
-    .bind(payload.customer)
-    .bind(payload.qty)
-    .bind(payload.deadline)
-    .bind(payload.priority)
+    .bind(if is_design_role { None } else { payload.spk })
+    .bind(if is_design_role { None } else { payload.customer })
+    .bind(if is_design_role { None } else { payload.qty })
+    .bind(if is_design_role { None } else { payload.deadline })
+    .bind(if is_design_role { None } else { payload.priority })
     .bind(payload.status)
-    .bind(payload.note)
+    .bind(if is_design_role { None } else { payload.note })
     .bind(payload.designer)
     .bind(payload.computer)
     .fetch_optional(&state.pool)
@@ -417,7 +440,7 @@ pub async fn update_job(
         return Err(AppError::NotFound("SPK tidak ditemukan.".to_string()));
     }
 
-    let public_job = get_job_by_id(&state.pool, id, false)
+    let public_job = get_job_by_id(&state.pool, id, is_design_role)
         .await?
         .ok_or_else(|| AppError::NotFound("SPK tidak ditemukan.".to_string()))?;
 
@@ -471,7 +494,7 @@ pub async fn post_message(
         return Err(AppError::BadRequest("Pesan tidak boleh kosong.".to_string()));
     }
 
-    let sender = payload.sender.unwrap_or_else(|| default_sender.to_string());
+    let sender = default_sender.to_string();
 
     let msg = sqlx::query_as::<_, MessagePublic>(
         r#"
@@ -491,9 +514,24 @@ pub async fn post_message(
 
 pub async fn upload_job_files(
     State(state): State<AppState>,
+    Extension(session): Extension<AuthSession>,
     Path((id, kind)): Path<(i64, String)>,
     mut multipart: Multipart,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
+    let is_design_role = session.role == "design";
+    if is_design_role && kind != "preview" && kind != "cdr" {
+        return Err(AppError::Forbidden(
+            "Akun desainer hanya dapat mengunggah file preview atau .cdr.".to_string(),
+        ));
+    }
+
+    let upload_kind = match kind.as_str() {
+        "cdr" => UploadKind::Cdr,
+        "preview" => UploadKind::PreviewImageOrPdf,
+        "reference" => UploadKind::Reference,
+        _ => return Err(AppError::BadRequest("Jenis lampiran tidak valid.".to_string())),
+    };
+
     let job_exists: Option<i64> = sqlx::query_scalar("SELECT id FROM jobs WHERE id = $1")
         .bind(id)
         .fetch_optional(&state.pool)
@@ -505,38 +543,21 @@ pub async fn upload_job_files(
     let mut accepted_count = 0;
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
         let filename = field.file_name().unwrap_or("file.dat").to_string();
-        let mime = field.content_type().unwrap_or("application/octet-stream").to_string();
-        let ext = std::path::Path::new(&filename)
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|s| format!(".{}", s.to_lowercase()))
-            .unwrap_or_default();
-
-        let okay = match kind.as_str() {
-            "cdr" => ext == ".cdr",
-            "preview" => mime.starts_with("image/") || mime == "application/pdf",
-            _ => REFERENCE_EXTENSIONS.contains(&ext.as_str()),
-        };
-
-        if !okay {
-            continue;
-        }
-
         let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-        let size = data.len() as i64;
-        let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-        let dest_path = state.upload_dir.join(&stored_name);
-        let _ = std::fs::create_dir_all(&state.upload_dir);
-        let _ = std::fs::write(&dest_path, &data);
+        let Ok((clean_name, stored_name, safe_mime, size)) =
+            save_verified_upload(&state.upload_dir, &filename, &data, upload_kind, "file.dat")
+        else {
+            continue;
+        };
 
         sqlx::query(
             "INSERT INTO attachments (job_id, kind, filename, stored_name, mime, size, created_at) VALUES ($1, $2, $3, $4, $5, $6, NOW())"
         )
         .bind(id)
         .bind(&kind)
-        .bind(&filename)
+        .bind(&clean_name)
         .bind(&stored_name)
-        .bind(&mime)
+        .bind(safe_mime)
         .bind(size)
         .execute(&state.pool)
         .await?;
@@ -546,8 +567,8 @@ pub async fn upload_job_files(
 
     if accepted_count == 0 {
         let err_msg = match kind.as_str() {
-            "cdr" => "File harus berformat .CDR.",
-            "preview" => "Preview harus berupa gambar atau PDF.",
+            "cdr" => "File harus berformat .CDR yang valid.",
+            "preview" => "Preview harus berupa gambar (PNG/JPG/WEBP/GIF) atau PDF yang valid.",
             _ => "Format lampiran tidak didukung.",
         };
         return Err(AppError::BadRequest(err_msg.to_string()));
@@ -558,7 +579,7 @@ pub async fn upload_job_files(
         .execute(&state.pool)
         .await?;
 
-    let public_job = get_job_by_id(&state.pool, id, false)
+    let public_job = get_job_by_id(&state.pool, id, is_design_role)
         .await?
         .ok_or_else(|| AppError::NotFound("SPK tidak ditemukan.".to_string()))?;
 
@@ -573,11 +594,10 @@ pub async fn send_file(
     struct AttachmentRow {
         filename: String,
         stored_name: String,
-        mime: String,
     }
 
     let att = sqlx::query_as::<_, AttachmentRow>(
-        "SELECT filename, stored_name, mime FROM attachments WHERE id = $1"
+        "SELECT filename, stored_name FROM attachments WHERE id = $1"
     )
     .bind(file_id)
     .fetch_optional(&state.pool)
@@ -590,15 +610,7 @@ pub async fn send_file(
     }
 
     let contents = std::fs::read(&file_path)?;
-    let disposition = format!("attachment; filename=\"{}\"", att.filename);
-
-    let response = Response::builder()
-        .header(header::CONTENT_TYPE, att.mime)
-        .header(header::CONTENT_DISPOSITION, disposition)
-        .body(contents.into())
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    Ok(response)
+    build_safe_media_response(contents, &att.stored_name, Some(&att.filename))
 }
 
 pub async fn regenerate_customer_code(

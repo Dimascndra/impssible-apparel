@@ -10,6 +10,7 @@ import {
   Layers,
   Calculator
 } from 'lucide-react';
+import { BrandInput, BrandSelect } from '../../components/BrandInputs';
 
 interface OrderTypesViewProps {
   rawMaterials: RawMaterial[];
@@ -350,37 +351,34 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
             <form onSubmit={handleSaveMaterial} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Bahan</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="Contoh: Kain Dryfit Hexagon"
                   value={materialName}
                   onChange={(e) => setMaterialName(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Satuan</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="meter / kg / pcs / roll"
                   value={materialUnit}
                   onChange={(e) => setMaterialUnit(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Biaya Pokok per Satuan (Rp)</label>
-                <input
+                <BrandInput
                   type="number"
                   min="0"
                   required
                   value={materialCost}
                   onChange={(e) => setMaterialCost(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
@@ -427,25 +425,23 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Jenis Order</label>
-                  <input
+                  <BrandInput
                     type="text"
                     required
                     placeholder="Contoh: Jersey Futsal Full Printing"
                     value={otName}
                     onChange={(e) => setOtName(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Harga Jual Standar (Rp)</label>
-                  <input
+                  <BrandInput
                     type="number"
                     min="0"
                     required
                     value={otPrice}
                     onChange={(e) => setOtPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -473,26 +469,28 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
                       const mat = rawMaterials.find((m) => m.id === row.raw_material_id);
                       return (
                         <div key={idx} className="flex items-center gap-2 p-2 bg-neutral-50 rounded-xl border border-neutral-200">
-                          <select
+                          <BrandSelect
+                            inputSize="sm"
                             value={row.raw_material_id}
                             onChange={(e) => handleUpdateMaterialRow(idx, 'raw_material_id', Number(e.target.value))}
-                            className="flex-1 px-2.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
+                            className="flex-1"
                           >
                             {rawMaterials.map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.name} ({formatRupiah(m.cost_per_unit)}/{m.unit})
                               </option>
                             ))}
-                          </select>
+                          </BrandSelect>
 
-                          <input
+                          <BrandInput
                             type="number"
+                            inputSize="sm"
                             step="0.01"
                             min="0.01"
                             value={row.qty_required}
                             onChange={(e) => handleUpdateMaterialRow(idx, 'qty_required', Number(e.target.value))}
                             placeholder="Qty"
-                            className="w-20 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
+                            className="w-20"
                           />
 
                           <span className="text-[11px] text-neutral-500 w-12">

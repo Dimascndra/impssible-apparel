@@ -17,6 +17,7 @@ import {
   Video,
   ShieldCheck
 } from 'lucide-react';
+import { BrandInput, BrandSelect, BrandTextArea } from '../../components/BrandInputs';
 
 export const MarketingView: React.FC = () => {
   const [subTab, setSubTab] = useState<'overview' | 'content' | 'library' | 'ads' | 'analytics' | 'connections'>('overview');
@@ -339,42 +340,39 @@ export const MarketingView: React.FC = () => {
             <form onSubmit={handleGenerateCopy} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Produk / Topik</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="Contoh: Jersey Futsal Komunitas Bahan Dryfit Hexagon"
                   value={genProduct}
                   onChange={(e) => setGenProduct(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Platform</label>
-                  <select
+                  <BrandSelect
                     value={genPlatform}
                     onChange={(e) => setGenPlatform(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                   >
                     <option value="Instagram">Instagram (Feed / Reels)</option>
                     <option value="TikTok">TikTok (Short Video)</option>
                     <option value="Facebook">Facebook Page</option>
-                  </select>
+                  </BrandSelect>
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Tone of Voice</label>
-                  <select
+                  <BrandSelect
                     value={genTone}
                     onChange={(e) => setGenTone(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                   >
                     <option value="Energetic & Bold">Energetic & Bold</option>
                     <option value="Professional & Formal">Professional & Formal</option>
                     <option value="Casual & Friendly">Casual & Friendly</option>
                     <option value="Hard Selling & Promo">Hard Selling & Promo</option>
-                  </select>
+                  </BrandSelect>
                 </div>
               </div>
 
@@ -382,12 +380,11 @@ export const MarketingView: React.FC = () => {
                 <label className="block uppercase font-bold text-neutral-600 mb-1">
                   Instruksi Tambahan (Opsional)
                 </label>
-                <textarea
+                <BrandTextArea
                   rows={3}
                   placeholder="Contoh: Sertakan diskon 10% untuk pesanan di atas 24 pcs dan garansi warna tahan cuci..."
                   value={genPrompt}
                   onChange={(e) => setGenPrompt(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
@@ -414,36 +411,35 @@ export const MarketingView: React.FC = () => {
             <form onSubmit={handleSavePost} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Judul Konten</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="Judul atau tema postingan"
                   value={postTitle}
                   onChange={(e) => setPostTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-bold"
+                  className="font-bold"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Caption / Teks Konten</label>
-                <textarea
+                <BrandTextArea
                   rows={6}
                   required
                   placeholder="Teks caption..."
                   value={postCaption}
                   onChange={(e) => setPostCaption(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl leading-relaxed"
+                  className="leading-relaxed"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Hashtags</label>
-                <input
+                <BrandInput
                   type="text"
                   placeholder="#jerseycustom #impossibleapparel"
                   value={postHashtags}
                   onChange={(e) => setPostHashtags(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
@@ -587,61 +583,56 @@ export const MarketingView: React.FC = () => {
             <form onSubmit={handleSaveAd} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Kampanye</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="Contoh: Promo Jersey Turnamen Ramadhan"
                   value={adCampaign}
                   onChange={(e) => setAdCampaign(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Platform Iklan</label>
-                <select
+                <BrandSelect
                   value={adPlatform}
                   onChange={(e) => setAdPlatform(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                 >
                   <option value="Meta Ads (Instagram / FB)">Meta Ads (Instagram / FB)</option>
                   <option value="TikTok Ads">TikTok Ads</option>
                   <option value="Google Ads">Google Ads</option>
-                </select>
+                </BrandSelect>
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Anggaran Budget (Rp)</label>
-                <input
+                <BrandInput
                   type="number"
                   min="50000"
                   step="50000"
                   required
                   value={adBudget}
                   onChange={(e) => setAdBudget(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Tanggal Mulai</label>
-                  <input
+                  <BrandInput
                     type="date"
                     required
                     value={adStart}
                     onChange={(e) => setAdStart(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Tanggal Selesai</label>
-                  <input
+                  <BrandInput
                     type="date"
                     required
                     value={adEnd}
                     onChange={(e) => setAdEnd(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -716,33 +707,33 @@ export const MarketingView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="p-5 rounded-xl border border-neutral-200 bg-neutral-50 text-xs space-y-3">
               <strong className="text-sm font-bold text-neutral-900 block">Instagram Graph API</strong>
-              <p className="text-neutral-500">Status: <span className="text-[#13a45a] font-bold">Siap Konfigurasi</span></p>
-              <input
+              <p className="text-neutral-600">Status: <span className="text-[#0e8246] font-bold">Siap Konfigurasi</span></p>
+              <BrandInput
                 type="text"
+                inputSize="sm"
                 placeholder="Instagram Access Token"
                 defaultValue={connections?.instagram?.token || ''}
-                className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-lg"
               />
             </div>
 
             <div className="p-5 rounded-xl border border-neutral-200 bg-neutral-50 text-xs space-y-3">
               <strong className="text-sm font-bold text-neutral-900 block">TikTok Content API</strong>
-              <p className="text-neutral-500">Status: <span className="text-[#13a45a] font-bold">Siap Konfigurasi</span></p>
-              <input
+              <p className="text-neutral-600">Status: <span className="text-[#0e8246] font-bold">Siap Konfigurasi</span></p>
+              <BrandInput
                 type="text"
+                inputSize="sm"
                 placeholder="TikTok Client Key"
                 defaultValue={connections?.tiktok?.key || ''}
-                className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-lg"
               />
             </div>
 
             <div className="p-5 rounded-xl border border-neutral-200 bg-neutral-50 text-xs space-y-3">
               <strong className="text-sm font-bold text-neutral-900 block">AI Video Guard (Veo)</strong>
-              <p className="text-neutral-500">Batas generate video per bulan</p>
-              <input
+              <p className="text-neutral-600">Batas generate video per bulan</p>
+              <BrandInput
                 type="number"
+                inputSize="sm"
                 defaultValue={15}
-                className="w-full px-3 py-2 bg-white border border-neutral-300 rounded-lg"
               />
             </div>
           </div>

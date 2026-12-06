@@ -4,12 +4,13 @@ mod error;
 mod modules;
 mod state;
 mod ui;
+mod upload_security;
 
 use axum::{
     extract::{Request, State},
-    http::{header, HeaderMap, Method, StatusCode},
+    http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{Html, IntoResponse, Response},
     routing::{delete, get, patch, post, put},
     Json, Router,
 };
@@ -17,7 +18,9 @@ use axum_extra::extract::CookieJar;
 use chrono::Utc;
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
+use std::net::SocketAddr;
 use std::sync::Arc;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::auth::{verify_csrf, RateLimiter};
@@ -38,6 +41,15 @@ use crate::ui::UiTemplates;
 
 const SERVER_VERSION: &str = "FINAL-1.18.0-UNIFIED-SECURITY";
 
+fn redact_db_url(url: &str) -> String {
+    if let (Some(scheme_end), Some(at_pos)) = (url.find("://"), url.rfind('@')) {
+        if at_pos > scheme_end + 3 {
+            return format!("{}***{}", &url[..scheme_end + 3], &url[at_pos..]);
+        }
+    }
+    "<database>".to_string()
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
@@ -49,7 +61,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = AppConfig::from_env();
 
-    tracing::info!("Connecting to PostgreSQL database at {}", config.database_url);
+    tracing::info!("Connecting to PostgreSQL database at {}", redact_db_url(&config.database_url));
     let pool = PgPoolOptions::new()
         .max_connections(25)
         .connect(&config.database_url)
@@ -89,7 +101,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Starting Unified Impossible Apparel Server on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
 
     Ok(())
 }
@@ -157,7 +173,7 @@ async fn public_home_handler(
 async fn login_page_handler(State(s): State<AppState>, jar: CookieJar) -> Response {
     if let Some(session) = extract_session(&jar, &s.session_secret) {
         if session.role == "admin" {
-            return redirect_302("/instruksi");
+            return redirect_302("/admin/dashboard");
         } else if session.role == "design" {
             return redirect_302("/desain");
         }
@@ -196,7 +212,7 @@ async fn website_preview_handler(State(s): State<AppState>, jar: CookieJar) -> R
 async fn admin_guard(
     State(state): State<AppState>,
     jar: CookieJar,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
     let session = extract_session(&jar, &state.session_secret)
@@ -218,6 +234,7 @@ async fn admin_guard(
         }
     }
 
+    req.extensions_mut().insert(session);
     Ok(next.run(req).await)
 }
 
@@ -225,7 +242,7 @@ async fn admin_guard(
 async fn design_or_admin_guard(
     State(state): State<AppState>,
     jar: CookieJar,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
     let session = extract_session(&jar, &state.session_secret)
@@ -247,6 +264,7 @@ async fn design_or_admin_guard(
         }
     }
 
+    req.extensions_mut().insert(session);
     Ok(next.run(req).await)
 }
 
@@ -267,8 +285,10 @@ fn build_unified_router(state: AppState) -> Router {
     let protected_ui_routes = Router::new()
         .route("/instruksi", get(admin_page_handler))
         .route("/instruksi/", get(admin_page_handler))
+        .route("/instruksi/:tab", get(admin_page_handler))
         .route("/admin", get(admin_page_handler))
         .route("/admin/", get(admin_page_handler))
+        .route("/admin/:tab", get(admin_page_handler))
         .route("/desain", get(design_page_handler))
         .route("/desain/", get(design_page_handler))
         .route("/website-preview", get(website_preview_handler))
@@ -358,6 +378,10 @@ fn build_unified_router(state: AppState) -> Router {
         .nest_service("/assets", tower_http::services::ServeDir::new(assets_dir.clone()))
         .nest_service("/instruksi/assets", tower_http::services::ServeDir::new(assets_dir));
 
+    let csp = HeaderValue::from_static(
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    );
+
     Router::new()
         .merge(public_ui_routes)
         .merge(protected_ui_routes)
@@ -365,6 +389,26 @@ fn build_unified_router(state: AppState) -> Router {
         .merge(design_api_routes)
         .merge(admin_api_routes)
         .merge(static_routes)
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("strict-origin-when-cross-origin"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("permissions-policy"),
+            HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            HeaderName::from_static("content-security-policy"),
+            csp,
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

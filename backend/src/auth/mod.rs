@@ -129,20 +129,38 @@ pub fn verify_csrf(session_csrf: &str, request_csrf: &str) -> bool {
     session_csrf.as_bytes().ct_eq(request_csrf.as_bytes()).into()
 }
 
-pub fn get_client_ip(headers: &http::HeaderMap) -> String {
-    if let Some(forwarded) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = forwarded.split(',').next() {
-            let clean = first.trim();
-            if !clean.is_empty() {
-                return clean.to_string();
+pub fn cookie_secure_attr() -> &'static str {
+    match std::env::var("COOKIE_SECURE").as_deref() {
+        Ok("true") | Ok("1") => "; Secure",
+        _ => "",
+    }
+}
+
+pub fn get_client_ip(headers: &http::HeaderMap, peer_ip: Option<std::net::IpAddr>) -> String {
+    let trust_proxy = matches!(std::env::var("TRUST_PROXY").as_deref(), Ok("true") | Ok("1"))
+        || peer_ip.map(|ip| ip.is_loopback()).unwrap_or(false);
+
+    if trust_proxy {
+        if let Some(cf_ip) = headers.get("cf-connecting-ip").and_then(|v| v.to_str().ok()) {
+            if let Ok(parsed) = cf_ip.trim().parse::<std::net::IpAddr>() {
+                return parsed.to_string();
+            }
+        }
+        if let Some(forwarded) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(first) = forwarded.split(',').next() {
+                if let Ok(parsed) = first.trim().parse::<std::net::IpAddr>() {
+                    return parsed.to_string();
+                }
+            }
+        }
+        if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            if let Ok(parsed) = real_ip.trim().parse::<std::net::IpAddr>() {
+                return parsed.to_string();
             }
         }
     }
-    if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-        let clean = real_ip.trim();
-        if !clean.is_empty() {
-            return clean.to_string();
-        }
-    }
-    "127.0.0.1".to_string()
+
+    peer_ip
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|| "127.0.0.1".to_string())
 }

@@ -1,6 +1,7 @@
+use std::net::SocketAddr;
 use std::time::Duration;
 use axum::{
-    extract::State,
+    extract::{ConnectInfo, Path, State},
     http::{header, HeaderMap},
     response::Response,
     Json,
@@ -10,8 +11,11 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool};
+use subtle::ConstantTimeEq;
 
-use crate::auth::{get_client_ip, make_customer_token, read_customer_token, CustomerSession};
+use crate::auth::{
+    cookie_secure_attr, get_client_ip, make_customer_token, read_customer_token, CustomerSession,
+};
 use crate::error::AppError;
 use crate::modules::finance::list_all_invoices;
 use crate::modules::jobs::{build_public_job, DbJob, PRODUCTION_STAGES};
@@ -26,16 +30,22 @@ pub struct CustomerLoginPayload {
 
 pub async fn customer_login(
     State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(payload): Json<CustomerLoginPayload>,
 ) -> Result<Response, AppError> {
     let spk_clean = payload.spk.trim().to_lowercase();
     let code_clean = payload.code.trim().replace(' ', "").to_uppercase();
 
-    // Proteksi brute force rate limiting: max 10 percobaan per 60 detik per IP + SPK
-    let client_ip = get_client_ip(&headers);
+    // Proteksi brute force rate limiting: max 10 percobaan per 60 detik per IP + SPK, plus cap per SPK
+    let client_ip = get_client_ip(&headers, Some(addr.ip()));
     let rate_key = format!("{}:{}", client_ip, spk_clean);
     state.rate_limiter.check(&rate_key, "customer_login", 10, Duration::from_secs(60)).await?;
+    state.rate_limiter.check(&spk_clean, "customer_login_spk", 25, Duration::from_secs(60)).await?;
+
+    if spk_clean.is_empty() || code_clean.is_empty() {
+        return Err(AppError::Unauthorized("Nomor SPK atau kode akses salah.".to_string()));
+    }
 
     let job = sqlx::query_as::<_, DbJob>(
         "SELECT * FROM jobs WHERE LOWER(spk) = $1"
@@ -45,14 +55,24 @@ pub async fn customer_login(
     .await?;
 
     let job = match job {
-        Some(j) if j.customer_code.trim().to_uppercase() == code_clean => j,
+        Some(j) => {
+            let expected = j.customer_code.trim().to_uppercase();
+            if expected.is_empty()
+                || expected.len() != code_clean.len()
+                || !bool::from(expected.as_bytes().ct_eq(code_clean.as_bytes()))
+            {
+                return Err(AppError::Unauthorized("Nomor SPK atau kode akses salah.".to_string()));
+            }
+            j
+        }
         _ => return Err(AppError::Unauthorized("Nomor SPK atau kode akses salah.".to_string())),
     };
 
     let token = make_customer_token(job.id, &job.customer_code, &state.session_secret);
     let cookie_val = format!(
-        "impossible_customer={}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800",
-        urlencoding::encode(&token)
+        "impossible_customer={}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800{}",
+        urlencoding::encode(&token),
+        cookie_secure_attr()
     );
 
     let body = Json(json!({ "ok": true, "spk": job.spk }));
@@ -65,8 +85,27 @@ pub async fn customer_login(
     Ok(response)
 }
 
-pub async fn customer_logout() -> Result<Response, AppError> {
-    let cookie_val = "impossible_customer=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
+pub async fn customer_logout(headers: HeaderMap) -> Result<Response, AppError> {
+    if let (Some(origin), Some(host)) = (
+        headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()),
+        headers.get(header::HOST).and_then(|v| v.to_str().ok()),
+    ) {
+        let origin_host = origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"))
+            .unwrap_or(origin)
+            .split('/')
+            .next()
+            .unwrap_or_default();
+        if !origin_host.eq_ignore_ascii_case(host) {
+            return Err(AppError::Forbidden("Origin permintaan tidak diizinkan.".to_string()));
+        }
+    }
+
+    let cookie_val = format!(
+        "impossible_customer=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        cookie_secure_attr()
+    );
     let body = json!({ "ok": true });
     let response = Response::builder()
         .header(header::SET_COOKIE, cookie_val)
@@ -98,7 +137,10 @@ pub async fn verify_customer_session(
     let mut hasher = Sha256::new();
     hasher.update(job.customer_code.as_bytes());
     let current_hash = hex::encode(hasher.finalize());
-    if session.code_hash != current_hash[..16] {
+    let expected_prefix = &current_hash[..16];
+    if session.code_hash.len() != expected_prefix.len()
+        || !bool::from(session.code_hash.as_bytes().ct_eq(expected_prefix.as_bytes()))
+    {
         return Err(AppError::Unauthorized("Kode akses telah diperbarui, silakan login kembali.".to_string()));
     }
 

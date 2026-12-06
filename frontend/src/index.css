@@ -1,5 +1,6 @@
 @import './public-site.css';
 @import './location-v13.css';
+@import './brand-inputs.css';
 
 @tailwind base;
 @tailwind components;

@@ -1,19 +1,20 @@
 use axum::{
     extract::{Multipart, Path, State},
-    http::header,
     http::StatusCode,
     response::Response,
     Json,
 };
+use axum_extra::extract::cookie::CookieJar;
 use chrono::Utc;
 use serde_json::{json, Value};
 use sqlx::FromRow;
-use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::modules::auth::extract_session;
 use crate::modules::master::{get_order_types_list, list_raw_materials, RawMaterial};
 use crate::modules::website::{get_public_website_settings, public_catalog_media, DbCatalogMedia};
 use crate::state::AppState;
+use crate::upload_security::{build_safe_media_response, save_verified_upload, UploadKind};
 
 #[derive(Debug, Clone, FromRow)]
 pub struct DbCatalogProduct {
@@ -127,6 +128,7 @@ pub async fn build_public_catalog_product(
 // Handlers
 pub async fn send_catalog_media(
     State(state): State<AppState>,
+    jar: CookieJar,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     let media = sqlx::query_as::<_, DbCatalogMedia>(
@@ -137,18 +139,50 @@ pub async fn send_catalog_media(
     .await?
     .ok_or_else(|| AppError::NotFound("Media tidak ditemukan.".to_string()))?;
 
+    let is_admin = extract_session(&jar, &state.session_secret)
+        .map(|s| s.role == "admin")
+        .unwrap_or(false);
+
+    if !is_admin {
+        let allowed_public = if let Some(pid) = media.product_id {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM catalog_products WHERE id = $1 AND status = 'PUBLISH')"
+            )
+            .bind(pid)
+            .fetch_one(&state.pool)
+            .await?
+        } else {
+            sqlx::query_scalar::<_, bool>(
+                r#"
+                SELECT EXISTS(
+                    SELECT 1 FROM website_settings
+                    WHERE id = 1 AND (
+                        logo_media_id = $1
+                        OR nav_background_media_id = $1
+                        OR background_media_id = $1
+                        OR about_background_media_id = $1
+                        OR hero_media_ids @> to_jsonb($1::bigint)
+                    )
+                )
+                "#
+            )
+            .bind(id)
+            .fetch_one(&state.pool)
+            .await?
+        };
+
+        if !allowed_public {
+            return Err(AppError::NotFound("Media tidak ditemukan.".to_string()));
+        }
+    }
+
     let path = state.upload_dir.join(&media.stored_name);
     if !path.exists() {
         return Err(AppError::NotFound("Media tidak tersedia.".to_string()));
     }
 
     let contents = std::fs::read(&path)?;
-    let response = Response::builder()
-        .header(header::CONTENT_TYPE, media.mime)
-        .body(contents.into())
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    Ok(response)
+    build_safe_media_response(contents, &media.stored_name, None)
 }
 
 pub async fn send_catalog_public(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
@@ -340,20 +374,26 @@ pub async fn create_catalog_product(
         let field_name = field.name().unwrap_or_default().to_string();
         if field_name == "cover" {
             let filename = field.file_name().unwrap_or("cover.png").to_string();
-            let mime = field.content_type().unwrap_or("image/png").to_string();
-            let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
             let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-            let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-            let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
-            cover_upload = Some((filename, stored_name, mime, data.len() as i64));
+            let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+                &state.upload_dir,
+                &filename,
+                &data,
+                UploadKind::ImageOnly,
+                "cover.png",
+            )?;
+            cover_upload = Some((clean_name, stored_name, safe_mime.to_string(), sz));
         } else if field_name == "gallery" {
             let filename = field.file_name().unwrap_or("gallery.png").to_string();
-            let mime = field.content_type().unwrap_or("image/png").to_string();
-            let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
             let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-            let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-            let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
-            gallery_uploads.push((filename, stored_name, mime, data.len() as i64));
+            let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+                &state.upload_dir,
+                &filename,
+                &data,
+                UploadKind::ImageOnly,
+                "gallery.png",
+            )?;
+            gallery_uploads.push((clean_name, stored_name, safe_mime.to_string(), sz));
         } else {
             let text = field.text().await.unwrap_or_default();
             match field_name.as_str() {
@@ -529,12 +569,15 @@ pub async fn update_catalog_product(
         let field_name = field.name().unwrap_or_default().to_string();
         if field_name == "cover" {
             let filename = field.file_name().unwrap_or("cover.png").to_string();
-            let mime = field.content_type().unwrap_or("image/png").to_string();
-            let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
             let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-            let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-            let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
-            cover_upload = Some((filename, stored_name, mime, data.len() as i64));
+            let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+                &state.upload_dir,
+                &filename,
+                &data,
+                UploadKind::ImageOnly,
+                "cover.png",
+            )?;
+            cover_upload = Some((clean_name, stored_name, safe_mime.to_string(), sz));
         } else {
             let text = field.text().await.unwrap_or_default();
             match field_name.as_str() {

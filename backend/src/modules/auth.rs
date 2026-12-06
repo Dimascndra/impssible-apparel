@@ -1,6 +1,7 @@
+use std::net::SocketAddr;
 use std::time::Duration;
 use axum::{
-    extract::State,
+    extract::{ConnectInfo, State},
     http::{header, HeaderMap},
     response::Response,
     Json,
@@ -11,9 +12,14 @@ use serde_json::{json, Value};
 use sqlx::FromRow;
 
 use crate::auth::password::verify_password;
-use crate::auth::{get_client_ip, make_token, read_token, AuthSession};
+use crate::auth::{
+    cookie_secure_attr, get_client_ip, make_token, read_token, verify_csrf, AuthSession,
+};
 use crate::error::AppError;
 use crate::state::AppState;
+
+const DUMMY_SALT_HEX: &str = "000000000000000000000000000000000000000000000000";
+const DUMMY_HASH_HEX: &str = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Debug, Deserialize)]
 pub struct LoginPayload {
@@ -47,16 +53,18 @@ pub fn get_host_domain_role(headers: &axum::http::HeaderMap) -> &'static str {
 
 pub async fn auth_login(
     State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(payload): Json<LoginPayload>,
 ) -> Result<Response, AppError> {
     let username = payload.username.trim();
     let password = &payload.password;
 
-    // Proteksi brute force rate limiting: max 10 percobaan per 60 detik per IP + username
-    let client_ip = get_client_ip(&headers);
+    // Proteksi brute force rate limiting: max 10 percobaan per 60 detik per IP + username, plus cap per username
+    let client_ip = get_client_ip(&headers, Some(addr.ip()));
     let rate_key = format!("{}:{}", client_ip, username.to_lowercase());
     state.rate_limiter.check(&rate_key, "auth_login", 10, Duration::from_secs(60)).await?;
+    state.rate_limiter.check(&username.to_lowercase(), "auth_login_user", 25, Duration::from_secs(60)).await?;
 
     let user = sqlx::query_as::<_, DbUser>(
         "SELECT id, username, password_hash, salt, role FROM users WHERE LOWER(username) = LOWER($1)"
@@ -67,7 +75,10 @@ pub async fn auth_login(
 
     let user = match user {
         Some(u) => u,
-        None => return Err(AppError::Unauthorized("Username atau password salah.".to_string())),
+        None => {
+            let _ = verify_password(password, DUMMY_SALT_HEX, DUMMY_HASH_HEX);
+            return Err(AppError::Unauthorized("Username atau password salah.".to_string()));
+        }
     };
 
     if !verify_password(password, &user.salt, &user.password_hash) {
@@ -78,8 +89,9 @@ pub async fn auth_login(
     let session = read_token(&token, &state.session_secret);
     let csrf = session.map(|s| s.csrf).unwrap_or_default();
     let cookie_val = format!(
-        "impossible_session={}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200",
-        token
+        "impossible_session={}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200{}",
+        token,
+        cookie_secure_attr()
     );
 
     let body = json!({
@@ -124,8 +136,25 @@ pub async fn auth_me(
     })))
 }
 
-pub async fn auth_logout() -> Result<Response, AppError> {
-    let cookie_val = "impossible_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
+pub async fn auth_logout(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    if let Some(session) = extract_session(&jar, &state.session_secret) {
+        let req_csrf = headers
+            .get("X-CSRF-Token")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        if !verify_csrf(&session.csrf, req_csrf) {
+            return Err(AppError::Forbidden("Token CSRF tidak valid.".to_string()));
+        }
+    }
+
+    let cookie_val = format!(
+        "impossible_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        cookie_secure_attr()
+    );
     let body = json!({ "ok": true });
 
     let response = Response::builder()

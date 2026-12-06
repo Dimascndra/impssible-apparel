@@ -2,7 +2,6 @@ use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use axum::{
     extract::{Multipart, Path, State},
-    http::header,
     http::StatusCode,
     response::Response,
     Json,
@@ -14,10 +13,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::FromRow;
-use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::state::AppState;
+use crate::upload_security::{build_safe_media_response, save_verified_upload, UploadKind};
 
 pub fn get_encryption_key(secret: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
@@ -202,29 +201,32 @@ pub async fn upload_marketing_media(
     let mut uploaded_media = Vec::new();
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
         let filename = field.file_name().unwrap_or("media.png").to_string();
-        let mime = field.content_type().unwrap_or("image/png").to_string();
-        let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
         let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-        let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-        let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
+        let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+            &state.upload_dir,
+            &filename,
+            &data,
+            UploadKind::ImageOrVideo,
+            "media.png",
+        )?;
 
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO marketing_media (filename, stored_name, mime, size, source, created_at) VALUES ($1, $2, $3, $4, 'UPLOAD', NOW()) RETURNING id"
         )
-        .bind(&filename)
+        .bind(&clean_name)
         .bind(&stored_name)
-        .bind(&mime)
-        .bind(data.len() as i64)
+        .bind(safe_mime)
+        .bind(sz)
         .fetch_one(&state.pool)
         .await?;
 
-        let media_type = if mime.starts_with("video/") { "video" } else { "image" };
+        let media_type = if safe_mime.starts_with("video/") { "video" } else { "image" };
         uploaded_media.push(json!({
             "id": id,
-            "filename": filename,
-            "mime": mime,
+            "filename": clean_name,
+            "mime": safe_mime,
             "media_type": media_type,
-            "size": data.len(),
+            "size": sz,
             "url": format!("/api/admin/marketing/media/{}/file", id)
         }));
     }
@@ -238,13 +240,11 @@ pub async fn send_marketing_media_file(
 ) -> Result<Response, AppError> {
     #[derive(FromRow)]
     struct MediaRow {
-        filename: String,
         stored_name: String,
-        mime: String,
     }
 
     let m = sqlx::query_as::<_, MediaRow>(
-        "SELECT filename, stored_name, mime FROM marketing_media WHERE id = $1"
+        "SELECT stored_name FROM marketing_media WHERE id = $1"
     )
     .bind(id)
     .fetch_optional(&state.pool)
@@ -257,12 +257,7 @@ pub async fn send_marketing_media_file(
     }
 
     let contents = std::fs::read(&path)?;
-    let response = Response::builder()
-        .header(header::CONTENT_TYPE, m.mime)
-        .body(contents.into())
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    Ok(response)
+    build_safe_media_response(contents, &m.stored_name, None)
 }
 
 pub async fn delete_marketing_media(

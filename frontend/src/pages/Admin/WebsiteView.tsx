@@ -13,6 +13,13 @@ import {
   Image as ImageIcon,
   CheckCircle2
 } from 'lucide-react';
+import {
+  BrandInput,
+  BrandSelect,
+  BrandTextArea,
+  BrandFileInput,
+  BrandCheckbox
+} from '../../components/BrandInputs';
 
 export const WebsiteView: React.FC = () => {
   const [settings, setSettings] = useState<WebsiteSettings>({});
@@ -230,54 +237,49 @@ export const WebsiteView: React.FC = () => {
             <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Brand</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Judul Hero (Headline)</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   value={heroTitle}
                   onChange={(e) => setHeroTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Subjudul Hero</label>
-                <textarea
+                <BrandTextArea
                   rows={2}
                   value={heroText}
                   onChange={(e) => setHeroText(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nomor WhatsApp Admin</label>
-                <input
+                <BrandInput
                   type="text"
                   placeholder="081222333444"
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Alamat Workshop</label>
-                <input
+                <BrandInput
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
@@ -427,73 +429,65 @@ export const WebsiteView: React.FC = () => {
             <form onSubmit={handleSaveProduct} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Produk</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="Contoh: Jersey Futsal Hexagon Premium"
                   value={prodName}
                   onChange={(e) => setProdName(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Kategori</label>
-                  <select
+                  <BrandSelect
                     value={prodCategory}
                     onChange={(e) => setProdCategory(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                   >
                     <option value="Jersey">Jersey</option>
                     <option value="Polo">Polo</option>
                     <option value="Hoodie">Hoodie / Jaket</option>
                     <option value="Merchandise">Merchandise</option>
-                  </select>
+                  </BrandSelect>
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Harga Mulai (Rp)</label>
-                  <input
+                  <BrandInput
                     type="number"
                     min="0"
                     required
                     value={prodPrice}
                     onChange={(e) => setProdPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Deskripsi Spesifikasi</label>
-                <textarea
+                <BrandTextArea
                   rows={3}
                   placeholder="Kain dryfit premium, anti luntur, garansi jahitan..."
                   value={prodDesc}
                   onChange={(e) => setProdDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Foto Produk</label>
-                <input
-                  type="file"
+                <BrandFileInput
                   multiple
                   accept="image/*"
                   onChange={(e) => setProdFiles(e.target.files)}
-                  className="w-full text-xs text-neutral-500"
                 />
               </div>
 
               <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
+                <BrandCheckbox
                   id="prodPublished"
                   checked={prodPublished}
                   onChange={(e) => setProdPublished(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#ff1b1b]"
                 />
                 <label htmlFor="prodPublished" className="font-bold text-neutral-700 cursor-pointer">
                   Terbitkan di Website (Publish Langsung)

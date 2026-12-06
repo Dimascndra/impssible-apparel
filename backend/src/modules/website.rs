@@ -6,13 +6,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{FromRow, PgPool};
-use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::state::AppState;
-
-pub const PUBLIC_IMAGE_EXTENSIONS: &[&str] = &[".png", ".jpg", ".jpeg", ".webp", ".gif"];
-pub const PUBLIC_VIDEO_EXTENSIONS: &[&str] = &[".mp4", ".webm"];
+use crate::upload_security::{save_verified_upload, UploadKind};
 
 #[derive(Debug, Clone, FromRow)]
 pub struct DbWebsiteSettings {
@@ -192,11 +189,15 @@ pub async fn update_website_settings(
         let name = field.name().unwrap_or_default().to_string();
         if name == "logo" {
             let filename = field.file_name().unwrap_or("logo.png").to_string();
-            let mime = field.content_type().unwrap_or("image/png").to_string();
             let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-            let stored_name = format!("{}{}", Uuid::new_v4(), ".png");
-            let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
-            logo_upload = Some((filename, stored_name, mime, data.len() as i64));
+            let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+                &state.upload_dir,
+                &filename,
+                &data,
+                UploadKind::ImageOnly,
+                "logo.png",
+            )?;
+            logo_upload = Some((clean_name, stored_name, safe_mime.to_string(), sz));
         } else {
             let text = field.text().await.unwrap_or_default();
             match name.as_str() {
@@ -298,24 +299,22 @@ pub async fn upload_header_media(
     let mut uploaded_ids = Vec::new();
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
         let filename = field.file_name().unwrap_or("media.jpg").to_string();
-        let mime = field.content_type().unwrap_or("image/jpeg").to_string();
-        let ext = std::path::Path::new(&filename)
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|s| format!(".{}", s.to_lowercase()))
-            .unwrap_or_default();
-
         let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-        let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-        let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
+        let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+            &state.upload_dir,
+            &filename,
+            &data,
+            UploadKind::ImageOrVideo,
+            "media.jpg",
+        )?;
 
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO catalog_media (kind, filename, stored_name, mime, size, created_at) VALUES ('website-hero', $1, $2, $3, $4, NOW()) RETURNING id"
         )
-        .bind(filename)
+        .bind(clean_name)
         .bind(stored_name)
-        .bind(mime)
-        .bind(data.len() as i64)
+        .bind(safe_mime)
+        .bind(sz)
         .fetch_one(&state.pool)
         .await?;
 
@@ -373,19 +372,22 @@ pub async fn upload_nav_background(
     let mut media_id = None;
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
         let filename = field.file_name().unwrap_or("nav.png").to_string();
-        let mime = field.content_type().unwrap_or("image/png").to_string();
-        let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
         let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-        let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-        let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
+        let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+            &state.upload_dir,
+            &filename,
+            &data,
+            UploadKind::ImageOnly,
+            "nav.png",
+        )?;
 
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO catalog_media (kind, filename, stored_name, mime, size, created_at) VALUES ('website-nav-background', $1, $2, $3, $4, NOW()) RETURNING id"
         )
-        .bind(filename)
+        .bind(clean_name)
         .bind(stored_name)
-        .bind(mime)
-        .bind(data.len() as i64)
+        .bind(safe_mime)
+        .bind(sz)
         .fetch_one(&state.pool)
         .await?;
         media_id = Some(id);
@@ -415,19 +417,22 @@ pub async fn upload_hero_background(
     let mut media_id = None;
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
         let filename = field.file_name().unwrap_or("hero.jpg").to_string();
-        let mime = field.content_type().unwrap_or("image/jpeg").to_string();
-        let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
         let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-        let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-        let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
+        let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+            &state.upload_dir,
+            &filename,
+            &data,
+            UploadKind::ImageOnly,
+            "hero.jpg",
+        )?;
 
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO catalog_media (kind, filename, stored_name, mime, size, created_at) VALUES ('website-background', $1, $2, $3, $4, NOW()) RETURNING id"
         )
-        .bind(filename)
+        .bind(clean_name)
         .bind(stored_name)
-        .bind(mime)
-        .bind(data.len() as i64)
+        .bind(safe_mime)
+        .bind(sz)
         .fetch_one(&state.pool)
         .await?;
         media_id = Some(id);
@@ -457,19 +462,22 @@ pub async fn upload_about_background(
     let mut media_id = None;
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
         let filename = field.file_name().unwrap_or("about.webp").to_string();
-        let mime = field.content_type().unwrap_or("image/webp").to_string();
-        let ext = std::path::Path::new(&filename).extension().and_then(|s| s.to_str()).map(|s| format!(".{}", s.to_lowercase())).unwrap_or_default();
         let data = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-        let stored_name = format!("{}{}", Uuid::new_v4(), ext);
-        let _ = std::fs::write(state.upload_dir.join(&stored_name), &data);
+        let (clean_name, stored_name, safe_mime, sz) = save_verified_upload(
+            &state.upload_dir,
+            &filename,
+            &data,
+            UploadKind::ImageOnly,
+            "about.webp",
+        )?;
 
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO catalog_media (kind, filename, stored_name, mime, size, created_at) VALUES ('website-about-background', $1, $2, $3, $4, NOW()) RETURNING id"
         )
-        .bind(filename)
+        .bind(clean_name)
         .bind(stored_name)
-        .bind(mime)
-        .bind(data.len() as i64)
+        .bind(safe_mime)
+        .bind(sz)
         .fetch_one(&state.pool)
         .await?;
         media_id = Some(id);

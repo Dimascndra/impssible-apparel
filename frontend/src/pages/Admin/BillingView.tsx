@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
+import { BrandInput, BrandSelect } from '../../components/BrandInputs';
 
 interface BillingViewProps {
   invoices: Invoice[];
@@ -400,10 +401,9 @@ export const BillingView: React.FC<BillingViewProps> = ({
             <form onSubmit={handleCreateInvoice} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Tautkan ke SPK (Opsional)</label>
-                <select
+                <BrandSelect
                   value={selectedSpkId}
                   onChange={(e) => handleSelectSpk(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                 >
                   <option value="">-- Tanpa Tautan SPK (Invoice Kustom) --</option>
                   {jobs.map((j) => (
@@ -411,27 +411,25 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       {j.spk} — {j.customer} ({j.product})
                     </option>
                   ))}
-                </select>
+                </BrandSelect>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Customer</label>
-                  <input
+                  <BrandInput
                     type="text"
                     required
                     value={customer}
                     onChange={(e) => setCustomer(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">No. WhatsApp</label>
-                  <input
+                  <BrandInput
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -439,21 +437,19 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Tanggal Terbit</label>
-                  <input
+                  <BrandInput
                     type="date"
                     required
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Jatuh Tempo</label>
-                  <input
+                  <BrandInput
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -474,29 +470,32 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 <div className="space-y-2 mb-3">
                   {items.map((it, idx) => (
                     <div key={idx} className="flex items-center gap-2 p-2 bg-neutral-50 rounded-xl border border-neutral-200">
-                      <input
+                      <BrandInput
                         type="text"
+                        inputSize="sm"
                         required
                         placeholder="Nama Item / Deskripsi"
                         value={it.name}
                         onChange={(e) => handleUpdateItem(idx, 'name', e.target.value)}
-                        className="flex-1 px-2.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
+                        className="flex-1"
                       />
-                      <input
+                      <BrandInput
                         type="number"
+                        inputSize="sm"
                         min="1"
                         placeholder="Qty"
                         value={it.qty}
                         onChange={(e) => handleUpdateItem(idx, 'qty', Number(e.target.value))}
-                        className="w-16 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
+                        className="w-16 px-2"
                       />
-                      <input
+                      <BrandInput
                         type="number"
+                        inputSize="sm"
                         min="0"
                         placeholder="Harga"
                         value={it.price}
                         onChange={(e) => handleUpdateItem(idx, 'price', Number(e.target.value))}
-                        className="w-24 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
+                        className="w-24 px-2"
                       />
                       <span className="w-24 text-right font-bold text-neutral-800">
                         {formatRupiah((it.qty || 0) * (it.price || 0))}
@@ -522,22 +521,24 @@ export const BillingView: React.FC<BillingViewProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <span>Potongan Diskon (Rp):</span>
-                    <input
+                    <BrandInput
                       type="number"
+                      inputSize="sm"
                       min="0"
                       value={discount}
                       onChange={(e) => setDiscount(Number(e.target.value))}
-                      className="w-32 px-2 py-1 border border-neutral-300 rounded-lg text-right"
+                      className="w-32 px-2 py-1 text-right"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <span>Ongkos Kirim (Rp):</span>
-                    <input
+                    <BrandInput
                       type="number"
+                      inputSize="sm"
                       min="0"
                       value={shipping}
                       onChange={(e) => setShipping(Number(e.target.value))}
-                      className="w-32 px-2 py-1 border border-neutral-300 rounded-lg text-right"
+                      className="w-32 px-2 py-1 text-right"
                     />
                   </div>
                   <div className="pt-2 border-t border-neutral-300 flex justify-between font-bold text-neutral-900 text-sm">
@@ -550,13 +551,14 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 <div className="mt-4 p-4 bg-blue-50/50 rounded-xl border border-blue-200 space-y-2">
                   <div className="flex items-center justify-between gap-4">
                     <span className="font-bold text-blue-900">Input Pembayaran Awal / DP (Opsional):</span>
-                    <input
+                    <BrandInput
                       type="number"
+                      inputSize="sm"
                       min="0"
                       max={calculateTotal()}
                       value={initialPayment}
                       onChange={(e) => setInitialPayment(Number(e.target.value))}
-                      className="w-36 px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-right font-bold text-blue-900"
+                      className="w-36 border-blue-500 text-right font-bold text-blue-900 focus:border-blue-700 focus:ring-blue-600/20"
                     />
                   </div>
                 </div>
@@ -619,51 +621,48 @@ export const BillingView: React.FC<BillingViewProps> = ({
             <form onSubmit={handleSubmitPayment} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nominal Pembayaran (Rp)</label>
-                <input
+                <BrandInput
                   type="number"
                   min="1"
                   max={targetInvoice.balance}
                   required
                   value={payAmount}
                   onChange={(e) => setPayAmount(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-bold text-neutral-900 text-sm"
+                  className="font-bold text-sm"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Tanggal Pembayaran</label>
-                <input
+                <BrandInput
                   type="date"
                   required
                   value={payDate}
                   onChange={(e) => setPayDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Metode Pembayaran</label>
-                <select
+                <BrandSelect
                   value={payMethod}
                   onChange={(e) => setPayMethod(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                 >
                   <option value="Transfer Bank BCA">Transfer Bank BCA</option>
                   <option value="Transfer Bank Mandiri">Transfer Bank Mandiri</option>
                   <option value="Transfer Bank BRI">Transfer Bank BRI</option>
                   <option value="Tunai / Cash">Tunai / Cash</option>
                   <option value="QRIS">QRIS</option>
-                </select>
+                </BrandSelect>
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Catatan / Keterangan</label>
-                <input
+                <BrandInput
                   type="text"
                   placeholder="Contoh: Pelunasan sisa tagihan 50%"
                   value={payNote}
                   onChange={(e) => setPayNote(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 

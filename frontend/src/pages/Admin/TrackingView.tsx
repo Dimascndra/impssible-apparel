@@ -6,11 +6,11 @@ import {
   CheckCircle2,
   Clock,
   Plus,
-  Search,
   X,
   History,
   ArrowRight
 } from 'lucide-react';
+import { BrandSearchInput, BrandTextArea } from '../../components/BrandInputs';
 
 interface TrackingViewProps {
   jobs: Job[];
@@ -121,16 +121,12 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
           </p>
         </div>
 
-        <div className="w-full sm:w-72 relative">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-          <input
-            type="text"
-            placeholder="Cari SPK atau customer..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-white border border-neutral-300 rounded-xl text-xs text-neutral-900 focus:outline-none focus:border-[#ff1b1b]"
-          />
-        </div>
+        <BrandSearchInput
+          wrapperClassName="w-full sm:w-72"
+          placeholder="Cari SPK atau customer..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
       </div>
 
       {/* Jobs Tracking Table / Cards */}
@@ -266,12 +262,11 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
                 <label className="block uppercase font-bold text-neutral-600 mb-1">
                   Catatan Progres (Opsional)
                 </label>
-                <textarea
+                <BrandTextArea
                   rows={3}
                   placeholder="Contoh: Kain dryfit sudah selesai dipress sublimasi, lanjut jahit."
                   value={noteVal}
                   onChange={(e) => setNoteVal(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 

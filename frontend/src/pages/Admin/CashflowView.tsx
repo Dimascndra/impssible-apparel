@@ -4,13 +4,13 @@ import {
   TrendingUp,
   Plus,
   Trash2,
-  Search,
   ArrowUpRight,
   ArrowDownLeft,
   DollarSign,
   X,
   PieChart
 } from 'lucide-react';
+import { BrandInput, BrandSearchInput, BrandSelect } from '../../components/BrandInputs';
 
 interface CashflowViewProps {
   cashflow: {
@@ -172,16 +172,14 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
               <p className="text-xs text-neutral-400">Pemasukan vs Anggaran HPP</p>
             </div>
 
-            <div className="w-full sm:w-64 relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-              <input
-                type="text"
-                placeholder="Cari SPK atau customer..."
-                value={spkSearch}
-                onChange={(e) => setSpkSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 bg-neutral-50 border border-neutral-300 rounded-xl text-xs text-neutral-900"
-              />
-            </div>
+            <BrandSearchInput
+              wrapperClassName="w-full sm:w-64"
+              inputSize="sm"
+              placeholder="Cari SPK atau customer..."
+              value={spkSearch}
+              onChange={(e) => setSpkSearch(e.target.value)}
+              className="rounded-xl bg-neutral-50"
+            />
           </div>
 
           <div className="divide-y divide-neutral-100 max-h-[500px] overflow-y-auto">
@@ -304,10 +302,9 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
             <form onSubmit={handleSaveExpense} className="space-y-4 text-xs">
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Kategori Pengeluaran</label>
-                <select
+                <BrandSelect
                   value={expenseCategory}
                   onChange={(e) => setExpenseCategory(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                 >
                   <option value="Bahan Baku & Produksi">Bahan Baku & Produksi</option>
                   <option value="Listrik & Utilitas Workshop">Listrik & Utilitas Workshop</option>
@@ -315,42 +312,39 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
                   <option value="Biaya Ekspedisi / Pengiriman">Biaya Ekspedisi / Pengiriman</option>
                   <option value="Maintenance Mesin Sublim">Maintenance Mesin Sublim</option>
                   <option value="Konsumsi & Lainnya">Konsumsi & Lainnya</option>
-                </select>
+                </BrandSelect>
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Keterangan / Keperluan</label>
-                <input
+                <BrandInput
                   type="text"
                   required
                   placeholder="Contoh: Beli 2 roll kain dryfit milano"
                   value={expenseDesc}
                   onChange={(e) => setExpenseDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Nominal Biaya (Rp)</label>
-                <input
+                <BrandInput
                   type="number"
                   min="1000"
                   step="1000"
                   required
                   value={expenseAmount}
                   onChange={(e) => setExpenseAmount(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Tanggal Transaksi</label>
-                <input
+                <BrandInput
                   type="date"
                   required
                   value={expenseDate}
                   onChange={(e) => setExpenseDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient, setCsrfToken, ApiError } from '../api/client';
 import { Lock, User, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { BrandInput } from '../components/BrandInputs';
 
 export const Login: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -31,7 +32,7 @@ export const Login: React.FC = () => {
       }
 
       if (role === 'admin') {
-        navigate('/instruksi');
+        navigate('/admin/dashboard');
       } else {
         navigate('/desain');
       }
@@ -134,21 +135,19 @@ export const Login: React.FC = () => {
                 >
                   Username
                 </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-500">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    id="username"
-                    type="text"
-                    required
-                    autoFocus
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Masukkan username"
-                    className="w-full pl-10 pr-4 py-3 bg-[#18181b] border border-[#333] rounded-xl text-white placeholder-neutral-500 text-sm focus:outline-none focus:border-[#ff1b1b] focus:ring-2 focus:ring-[#ff1b1b]/20 transition"
-                  />
-                </div>
+                <BrandInput
+                  id="username"
+                  type="text"
+                  required
+                  autoFocus
+                  variant="dark"
+                  inputSize="lg"
+                  leftIcon={<User className="w-4 h-4" />}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Masukkan username"
+                  className="bg-[#18181b]"
+                />
               </div>
 
               <div>
@@ -158,20 +157,18 @@ export const Login: React.FC = () => {
                 >
                   Password
                 </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-500">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    id="password"
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-10 pr-4 py-3 bg-[#18181b] border border-[#333] rounded-xl text-white placeholder-neutral-500 text-sm focus:outline-none focus:border-[#ff1b1b] focus:ring-2 focus:ring-[#ff1b1b]/20 transition"
-                  />
-                </div>
+                <BrandInput
+                  id="password"
+                  type="password"
+                  required
+                  variant="dark"
+                  inputSize="lg"
+                  leftIcon={<Lock className="w-4 h-4" />}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="bg-[#18181b]"
+                />
               </div>
 
               <button

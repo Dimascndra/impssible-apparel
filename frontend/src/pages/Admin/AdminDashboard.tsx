@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { Job, Invoice, RawMaterial, OrderType } from '../../types';
 import { AdminLayout, AdminTab } from './AdminLayout';
@@ -11,8 +12,50 @@ import { WebsiteView } from './WebsiteView';
 import { CashflowView } from './CashflowView';
 import { BillingView } from './BillingView';
 
+export const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
+  dashboard: '/admin/dashboard',
+  instructions: '/admin/instruksi-spk',
+  tracking: '/admin/tracking',
+  orderTypes: '/admin/jenis-order',
+  marketing: '/admin/marketing',
+  website: '/admin/website',
+  cashflow: '/admin/cashflow',
+  billing: '/admin/invoice',
+};
+
+const SLUG_TO_TAB: Record<string, AdminTab> = {
+  dashboard: 'dashboard',
+  'instruksi-spk': 'instructions',
+  instruksi: 'instructions',
+  instructions: 'instructions',
+  tracking: 'tracking',
+  'jenis-order': 'orderTypes',
+  'order-types': 'orderTypes',
+  ordertypes: 'orderTypes',
+  marketing: 'marketing',
+  website: 'website',
+  cashflow: 'cashflow',
+  invoice: 'billing',
+  billing: 'billing',
+};
+
+const TAB_TITLES: Record<AdminTab, string> = {
+  dashboard: 'Dashboard',
+  instructions: 'Instruksi SPK',
+  tracking: 'Tracking Produksi',
+  orderTypes: 'Jenis Order & HPP',
+  marketing: 'Marketing Sosmed',
+  website: 'Website Publik',
+  cashflow: 'Cashflow',
+  billing: 'Invoice & Kwitansi',
+};
+
 export const AdminDashboard: React.FC = () => {
-  const [currentTab, setCurrentTab] = useState<AdminTab>('dashboard');
+  const { tab } = useParams<{ tab?: string }>();
+  const navigate = useNavigate();
+
+  const currentTab: AdminTab = (tab && SLUG_TO_TAB[tab.toLowerCase()]) || 'dashboard';
+
   const [jobs, setJobs] = useState<Job[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]);
@@ -23,6 +66,26 @@ export const AdminDashboard: React.FC = () => {
   // Modals
   const [isCreateJobOpen, setIsCreateJobOpen] = useState(false);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
+
+  const handleTabChange = useCallback(
+    (nextTab: AdminTab) => {
+      const targetPath = ADMIN_TAB_ROUTES[nextTab] || ADMIN_TAB_ROUTES.dashboard;
+      navigate(targetPath);
+    },
+    [navigate]
+  );
+
+  // Redirect unrecognized /admin/:tab slugs to canonical URL
+  useEffect(() => {
+    if (tab && !SLUG_TO_TAB[tab.toLowerCase()]) {
+      navigate(ADMIN_TAB_ROUTES.dashboard, { replace: true });
+    }
+  }, [tab, navigate]);
+
+  // Sync browser page title with active menu
+  useEffect(() => {
+    document.title = `${TAB_TITLES[currentTab]} — IMPOSSIBLE APPAREL`;
+  }, [currentTab]);
 
   const loadAllData = async () => {
     try {
@@ -71,16 +134,22 @@ export const AdminDashboard: React.FC = () => {
   return (
     <AdminLayout
       currentTab={currentTab}
-      onTabChange={setCurrentTab}
+      onTabChange={handleTabChange}
       onRefreshAll={loadAllData}
     >
       {currentTab === 'dashboard' && (
         <DashboardView
           jobs={jobs}
           invoices={invoices}
-          onNavigate={setCurrentTab}
-          onOpenNewJob={() => setIsCreateJobOpen(true)}
-          onOpenNewInvoice={() => setIsCreateInvoiceOpen(true)}
+          onNavigate={handleTabChange}
+          onOpenNewJob={() => {
+            setIsCreateJobOpen(true);
+            handleTabChange('instructions');
+          }}
+          onOpenNewInvoice={() => {
+            setIsCreateInvoiceOpen(true);
+            handleTabChange('billing');
+          }}
           onSelectJob={setSelectedJob}
         />
       )}

@@ -525,7 +525,7 @@ export const PublicLanding: React.FC = () => {
                 >
                   {customerLoading ? 'Memeriksa…' : 'Buka Pesanan'}
                 </button>
-                {customerError && <p className="form-message" style={{ color: '#ff3b30' }}>{customerError}</p>}
+                {customerError && <p className="form-message">{customerError}</p>}
               </form>
             ) : (
               <section className="customer-portal" id="customerPortal">

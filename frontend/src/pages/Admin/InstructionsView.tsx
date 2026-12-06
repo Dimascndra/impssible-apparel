@@ -3,7 +3,6 @@ import { apiClient, formatRupiah, formatDate, formatDateTime } from '../../api/c
 import { Job, OrderType, JobMessage } from '../../types';
 import {
   Plus,
-  Search,
   Upload,
   MessageSquare,
   KeyRound,
@@ -19,6 +18,13 @@ import {
   ExternalLink,
   DollarSign
 } from 'lucide-react';
+import {
+  BrandInput,
+  BrandSearchInput,
+  BrandSelect,
+  BrandTextArea,
+  BrandFileInput
+} from '../../components/BrandInputs';
 
 interface InstructionsViewProps {
   jobs: Job[];
@@ -300,30 +306,27 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
             <h3 className="text-xs font-black uppercase tracking-wider text-neutral-900">
               Antrean SPK ({filteredJobs.length})
             </h3>
-            <select
+            <BrandSelect
+              inputSize="sm"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1 bg-neutral-100 border border-neutral-300 rounded-lg text-xs font-semibold text-neutral-700"
+              className="w-40"
             >
               <option value="SEMUA">Semua Status</option>
               <option value="MENUNGGU">MENUNGGU</option>
               <option value="PROSES">PROSES</option>
               <option value="REVISI">REVISI</option>
               <option value="SELESAI">SELESAI</option>
-            </select>
+            </BrandSelect>
           </div>
 
           {/* Search Box */}
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-            <input
-              type="text"
-              placeholder="Cari SPK, customer, produk..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl text-xs text-neutral-900 focus:outline-none focus:border-[#ff1b1b]"
-            />
-          </div>
+          <BrandSearchInput
+            placeholder="Cari SPK, customer, produk..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="bg-neutral-50"
+          />
 
           {/* Jobs List */}
           <div className="space-y-2.5 max-h-[calc(100vh-320px)] overflow-y-auto pr-1">
@@ -466,50 +469,50 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 </h4>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">Status</label>
-                    <select
+                    <label className="block text-[10px] font-bold text-neutral-600 uppercase mb-1">Status</label>
+                    <BrandSelect
+                      inputSize="sm"
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
                     >
                       <option value="MENUNGGU">MENUNGGU</option>
                       <option value="PROSES">PROSES</option>
                       <option value="REVISI">REVISI</option>
                       <option value="SELESAI">SELESAI</option>
-                    </select>
+                    </BrandSelect>
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">Prioritas</label>
-                    <select
+                    <label className="block text-[10px] font-bold text-neutral-600 uppercase mb-1">Prioritas</label>
+                    <BrandSelect
+                      inputSize="sm"
                       value={editPriority}
                       onChange={(e) => setEditPriority(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
                     >
                       <option value="NORMAL">NORMAL</option>
                       <option value="URGENT">URGENT</option>
-                    </select>
+                    </BrandSelect>
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">PIC Desain</label>
-                    <input
+                    <label className="block text-[10px] font-bold text-neutral-600 uppercase mb-1">PIC Desain</label>
+                    <BrandInput
                       type="text"
+                      inputSize="sm"
                       value={editDesigner}
                       onChange={(e) => setEditDesigner(e.target.value)}
                       placeholder="Nama desainer"
-                      className="w-full px-2.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">Komputer</label>
-                    <input
+                    <label className="block text-[10px] font-bold text-neutral-600 uppercase mb-1">Komputer</label>
+                    <BrandInput
                       type="text"
+                      inputSize="sm"
                       value={editComputer}
                       onChange={(e) => setEditComputer(e.target.value)}
                       placeholder="PC-DESAIN-01"
-                      className="w-full px-2.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs"
                     />
                   </div>
                 </div>
@@ -609,12 +612,12 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 </div>
 
                 <form onSubmit={handleSendMessage} className="flex gap-2">
-                  <input
+                  <BrandInput
                     type="text"
                     placeholder="Tulis instruksi/balasan untuk desainer..."
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-white border border-neutral-300 rounded-xl text-xs text-neutral-900 focus:outline-none focus:border-[#ff1b1b]"
+                    className="flex-1"
                   />
                   <button
                     type="submit"
@@ -653,23 +656,21 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Customer</label>
-                  <input
+                  <BrandInput
                     type="text"
                     required
                     placeholder="Contoh: FC Barcelona Fans"
                     value={newCustomer}
                     onChange={(e) => setNewCustomer(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">No. WhatsApp Customer</label>
-                  <input
+                  <BrandInput
                     type="text"
                     placeholder="Contoh: 08123456789"
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -677,10 +678,9 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Pilih Jenis Order (Preset HPP)</label>
-                  <select
+                  <BrandSelect
                     value={newOrderTypeId}
                     onChange={(e) => handleOrderTypeSelect(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                   >
                     <option value="">-- Pilih Jenis Order (Opsional) --</option>
                     {orderTypes.map((ot) => (
@@ -688,17 +688,16 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                         {ot.name} (HPP: {formatRupiah(ot.total_hpp || 0)})
                       </option>
                     ))}
-                  </select>
+                  </BrandSelect>
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">HPP per Unit (Rp)</label>
-                  <input
+                  <BrandInput
                     type="number"
                     required
                     value={newHppUnit}
                     onChange={(e) => setNewHppUnit(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -706,25 +705,23 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Nama Produk / Pesanan</label>
-                  <input
+                  <BrandInput
                     type="text"
                     required
                     placeholder="Contoh: Jersey Futsal Full Printing"
                     value={newProduct}
                     onChange={(e) => setNewProduct(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Jumlah (Qty Pcs)</label>
-                  <input
+                  <BrandInput
                     type="number"
                     min="1"
                     required
                     value={newQty}
                     onChange={(e) => setNewQty(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
               </div>
@@ -732,45 +729,40 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Deadline Selesai</label>
-                  <input
+                  <BrandInput
                     type="date"
                     value={newDeadline}
                     onChange={(e) => setNewDeadline(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                   />
                 </div>
 
                 <div>
                   <label className="block uppercase font-bold text-neutral-600 mb-1">Prioritas</label>
-                  <select
+                  <BrandSelect
                     value={newPriority}
                     onChange={(e: any) => setNewPriority(e.target.value)}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl bg-white"
                   >
                     <option value="NORMAL">NORMAL</option>
                     <option value="URGENT">URGENT</option>
-                  </select>
+                  </BrandSelect>
                 </div>
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Brief / Catatan Instruksi Desain</label>
-                <textarea
+                <BrandTextArea
                   rows={3}
                   placeholder="Catatan detail pola, kerah, bahan, font nomor punggung..."
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl"
                 />
               </div>
 
               <div>
                 <label className="block uppercase font-bold text-neutral-600 mb-1">Lampirkan Berkas Referensi / Logo</label>
-                <input
-                  type="file"
+                <BrandFileInput
                   multiple
                   onChange={(e) => setNewFiles(e.target.files)}
-                  className="w-full text-xs text-neutral-500"
                 />
               </div>
 

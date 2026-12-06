@@ -11,8 +11,10 @@ export const App: React.FC = () => {
       <Routes>
         <Route path="/" element={<PublicLanding />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/instruksi" element={<AdminDashboard />} />
-        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="/admin/:tab" element={<AdminDashboard />} />
+        <Route path="/instruksi" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="/instruksi/:tab" element={<AdminDashboard />} />
         <Route path="/desain" element={<DesignWorkspace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -186,7 +186,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline-block text-xs text-neutral-500 font-medium">
-              Admin: <strong className="text-neutral-800">{session?.username || 'd.candra'}</strong>
+              Admin: <strong className="text-neutral-800">{session?.username || 'Admin'}</strong>
             </span>
 
             <button
