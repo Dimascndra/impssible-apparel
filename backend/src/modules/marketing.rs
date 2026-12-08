@@ -117,6 +117,74 @@ pub async fn send_marketing_summary(State(state): State<AppState>) -> Result<Jso
     .fetch_one(pool)
     .await?;
 
+    let posts = sqlx::query_as::<_, DbMarketingPost>(
+        "SELECT * FROM marketing_posts ORDER BY id DESC"
+    )
+    .fetch_all(pool)
+    .await?;
+
+    #[derive(FromRow)]
+    struct MediaListRow {
+        id: i64,
+        filename: String,
+        mime: String,
+        size: i64,
+        created_at: chrono::DateTime<chrono::Utc>,
+    }
+
+    let media_rows = sqlx::query_as::<_, MediaListRow>(
+        "SELECT id, filename, mime, size, created_at FROM marketing_media ORDER BY id DESC"
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let media: Vec<Value> = media_rows
+        .into_iter()
+        .map(|mr| {
+            let media_type = if mr.mime.starts_with("video/") { "video" } else { "image" };
+            json!({
+                "id": mr.id,
+                "filename": mr.filename,
+                "mime": mr.mime,
+                "media_type": media_type,
+                "size": mr.size,
+                "url": format!("/api/admin/marketing/media/{}/file", mr.id),
+                "created_at": mr.created_at
+            })
+        })
+        .collect();
+
+    let ads = sqlx::query_as::<_, DbMarketingAd>(
+        "SELECT * FROM marketing_ads ORDER BY id DESC"
+    )
+    .fetch_all(pool)
+    .await?;
+
+    #[derive(FromRow)]
+    struct ConnRow {
+        platform: String,
+        status: String,
+        last_test_message: Option<String>,
+    }
+
+    let conn_rows = sqlx::query_as::<_, ConnRow>(
+        "SELECT platform, status, last_test_message FROM marketing_connections"
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let mut connections_map = serde_json::Map::new();
+    for c in conn_rows {
+        connections_map.insert(
+            c.platform.to_lowercase(),
+            json!({
+                "configured": c.status == "CONFIGURED",
+                "status": c.status,
+                "last_test_message": c.last_test_message.unwrap_or_default()
+            }),
+        );
+    }
+
     #[derive(FromRow)]
     struct SettingsRow {
         daily_video_limit: i32,
@@ -161,10 +229,14 @@ pub async fn send_marketing_summary(State(state): State<AppState>) -> Result<Jso
             },
             "ads": {
                 "approved_budget": approved_budget.unwrap_or(0),
-                "draft_count": 0,
-                "active_count": 0
+                "draft_count": ads.iter().filter(|a| a.status == "DRAFT").count(),
+                "active_count": ads.iter().filter(|a| a.status == "APPROVED").count()
             }
-        }
+        },
+        "posts": posts,
+        "media": media,
+        "ads": ads,
+        "connections": Value::Object(connections_map)
     })))
 }
 

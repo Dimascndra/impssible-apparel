@@ -136,7 +136,7 @@ export const WebsiteView: React.FC = () => {
     if (prod) {
       setEditingProduct(prod);
       setProdName(prod.name);
-      setProdCategory(prod.category);
+      setProdCategory(prod.category_name || prod.category || 'Jersey');
       setProdPrice(prod.price);
       setProdDesc(prod.description || '');
       setProdPublished(prod.is_published ?? (prod.status === 'PUBLISH'));
@@ -158,14 +158,15 @@ export const WebsiteView: React.FC = () => {
     try {
       const formData = new FormData();
       formData.append('name', prodName);
-      formData.append('category', prodCategory);
+      formData.append('category_name', prodCategory);
       formData.append('price', String(prodPrice));
       formData.append('description', prodDesc);
-      formData.append('is_published', String(prodPublished));
+      formData.append('status', prodPublished ? 'PUBLISH' : 'DRAFT');
 
-      if (prodFiles) {
-        for (let i = 0; i < prodFiles.length; i++) {
-          formData.append('files', prodFiles[i]);
+      if (prodFiles && prodFiles.length > 0) {
+        formData.append('cover', prodFiles[0]);
+        for (let i = 1; i < prodFiles.length; i++) {
+          formData.append('gallery', prodFiles[i]);
         }
       }
 
@@ -313,10 +314,15 @@ export const WebsiteView: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              {settings.header_media && settings.header_media.length > 0 ? (
-                settings.header_media.map((media) => (
+              {((settings.hero_media || settings.header_media) &&
+                (settings.hero_media || settings.header_media)!.length > 0) ? (
+                (settings.hero_media || settings.header_media)!.map((media) => (
                   <div key={media.id} className="relative group rounded-xl overflow-hidden aspect-video bg-neutral-100 border border-neutral-200">
-                    <img src={media.url} alt="Slider" className="w-full h-full object-cover" />
+                    {'media_type' in media && media.media_type === 'video' ? (
+                      <video src={media.url} className="w-full h-full object-cover" muted />
+                    ) : (
+                      <img src={media.url} alt="Slider" className="w-full h-full object-cover" />
+                    )}
                     <button
                       onClick={() => handleDeleteHeaderMedia(media.id)}
                       className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/70 text-red-400 hover:text-white opacity-0 group-hover:opacity-100 transition"
@@ -349,7 +355,7 @@ export const WebsiteView: React.FC = () => {
               className="px-4 py-2 rounded-xl bg-[#ff1b1b] hover:bg-[#e01616] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-[#ff1b1b]/20 transition"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Tambah Produk</span>
+              <span>Tambah Produk</span>
             </button>
           </div>
 
@@ -360,7 +366,8 @@ export const WebsiteView: React.FC = () => {
               </div>
             ) : (
               catalog.map((prod) => {
-                const primaryImg = prod.media?.[0]?.url;
+                const primaryImg = prod.cover?.url || prod.gallery?.[0]?.url || prod.media?.[0]?.url;
+                const isPublished = prod.status === 'PUBLISH' || prod.is_published;
                 return (
                   <div key={prod.id} className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-col justify-between text-xs">
                     <div>
@@ -382,8 +389,8 @@ export const WebsiteView: React.FC = () => {
                     </div>
 
                     <div className="pt-3 border-t border-neutral-200 mt-2 flex items-center justify-between">
-                      <span className={`text-[10px] font-bold ${prod.is_published ? 'text-emerald-700' : 'text-neutral-400'}`}>
-                        {prod.is_published ? '● Published' : '○ Draft'}
+                      <span className={`text-[10px] font-bold ${isPublished ? 'text-emerald-700' : 'text-neutral-400'}`}>
+                        {isPublished ? '● Published' : '○ Draft'}
                       </span>
                       <div className="flex items-center gap-1">
                         <button
@@ -445,10 +452,19 @@ export const WebsiteView: React.FC = () => {
                     value={prodCategory}
                     onChange={(e) => setProdCategory(e.target.value)}
                   >
-                    <option value="Jersey">Jersey</option>
-                    <option value="Polo">Polo</option>
-                    <option value="Hoodie">Hoodie / Jaket</option>
-                    <option value="Merchandise">Merchandise</option>
+                    {Array.from(
+                      new Set([
+                        'Jersey',
+                        'Polo',
+                        'Hoodie',
+                        'Merchandise',
+                        ...catalog.map((c) => c.category_name || c.category).filter(Boolean),
+                      ])
+                    ).map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
                   </BrandSelect>
                 </div>
 

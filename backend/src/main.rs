@@ -34,6 +34,7 @@ use crate::modules::jobs::*;
 use crate::modules::marketing::*;
 use crate::modules::master::*;
 use crate::modules::pdf::*;
+use crate::modules::rbac::*;
 use crate::modules::tracking::*;
 use crate::modules::website::*;
 use crate::state::AppState;
@@ -153,15 +154,19 @@ async fn public_home_handler(
         let domain = host.split(':').next().unwrap_or("").trim_end_matches('.');
         if domain == "admin.impossiblejerseyapparel.com" {
             if let Some(session) = extract_session(&jar, &s.session_secret) {
-                if session.role == "admin" {
-                    return Html(s.ui.admin_public.clone()).into_response();
+                if let Ok(Some(access)) = resolve_user_access(&s.pool, &session.username).await {
+                    if access.is_active && access.has_any_admin_permission() {
+                        return Html(s.ui.admin_public.clone()).into_response();
+                    }
                 }
             }
             return redirect_302("/login");
         } else if domain == "desain.impossiblejerseyapparel.com" {
             if let Some(session) = extract_session(&jar, &s.session_secret) {
-                if session.role == "design" || session.role == "admin" {
-                    return Html(s.ui.design.clone()).into_response();
+                if let Ok(Some(access)) = resolve_user_access(&s.pool, &session.username).await {
+                    if access.is_active && access.has_permission("design") {
+                        return Html(s.ui.design.clone()).into_response();
+                    }
                 }
             }
             return redirect_302("/login");
@@ -172,10 +177,14 @@ async fn public_home_handler(
 
 async fn login_page_handler(State(s): State<AppState>, jar: CookieJar) -> Response {
     if let Some(session) = extract_session(&jar, &s.session_secret) {
-        if session.role == "admin" {
-            return redirect_302("/admin/dashboard");
-        } else if session.role == "design" {
-            return redirect_302("/desain");
+        if let Ok(Some(access)) = resolve_user_access(&s.pool, &session.username).await {
+            if access.is_active {
+                if access.has_any_admin_permission() {
+                    return redirect_302("/admin/dashboard");
+                } else if access.has_permission("design") {
+                    return redirect_302("/desain");
+                }
+            }
         }
     }
     Html(s.ui.login.clone()).into_response()
@@ -183,8 +192,10 @@ async fn login_page_handler(State(s): State<AppState>, jar: CookieJar) -> Respon
 
 async fn admin_page_handler(State(s): State<AppState>, jar: CookieJar) -> Response {
     if let Some(session) = extract_session(&jar, &s.session_secret) {
-        if session.role == "admin" {
-            return Html(s.ui.admin_public.clone()).into_response();
+        if let Ok(Some(access)) = resolve_user_access(&s.pool, &session.username).await {
+            if access.is_active && access.has_any_admin_permission() {
+                return Html(s.ui.admin_public.clone()).into_response();
+            }
         }
     }
     redirect_302("/login")
@@ -192,8 +203,10 @@ async fn admin_page_handler(State(s): State<AppState>, jar: CookieJar) -> Respon
 
 async fn design_page_handler(State(s): State<AppState>, jar: CookieJar) -> Response {
     if let Some(session) = extract_session(&jar, &s.session_secret) {
-        if session.role == "design" || session.role == "admin" {
-            return Html(s.ui.design.clone()).into_response();
+        if let Ok(Some(access)) = resolve_user_access(&s.pool, &session.username).await {
+            if access.is_active && access.has_permission("design") {
+                return Html(s.ui.design.clone()).into_response();
+            }
         }
     }
     redirect_302("/login")
@@ -201,11 +214,85 @@ async fn design_page_handler(State(s): State<AppState>, jar: CookieJar) -> Respo
 
 async fn website_preview_handler(State(s): State<AppState>, jar: CookieJar) -> Response {
     if let Some(session) = extract_session(&jar, &s.session_secret) {
-        if session.role == "admin" {
-            return Html(s.ui.public_site.clone()).into_response();
+        if let Ok(Some(access)) = resolve_user_access(&s.pool, &session.username).await {
+            if access.is_active && access.has_permission("website") {
+                return Html(s.ui.public_site.clone()).into_response();
+            }
         }
     }
     redirect_302("/login")
+}
+
+fn required_admin_permission(path: &str, method: &Method) -> Option<&'static str> {
+    if path.starts_with("/api/admin/cashflow") {
+        Some("cashflow")
+    } else if path.starts_with("/api/admin/marketing") {
+        Some("marketing")
+    } else if path.starts_with("/api/admin/website")
+        || path.starts_with("/api/admin/catalog")
+        || path.starts_with("/api/website-preview")
+    {
+        Some("website")
+    } else if path.starts_with("/api/admin/invoices") {
+        if method == Method::GET {
+            None // GET invoices also needed by dashboard & cashflow; checked below
+        } else {
+            Some("billing")
+        }
+    } else if path.starts_with("/api/admin/order-types") || path.starts_with("/api/admin/raw-materials") {
+        if method == Method::GET {
+            None // GET also needed by instructions & dashboard
+        } else {
+            Some("order_types")
+        }
+    } else if path.starts_with("/api/admin/tracking") {
+        if method == Method::GET {
+            None
+        } else {
+            Some("tracking")
+        }
+    } else if path.starts_with("/api/admin/jobs") {
+        if method == Method::GET {
+            None
+        } else {
+            Some("instructions")
+        }
+    } else {
+        None
+    }
+}
+
+fn has_route_access(access: &ResolvedUserAccess, path: &str, method: &Method) -> bool {
+    if access.is_superadmin {
+        return true;
+    }
+    if let Some(perm) = required_admin_permission(path, method) {
+        return access.has_permission(perm);
+    }
+    if path.starts_with("/api/admin/invoices") && method == Method::GET {
+        return access.has_permission("billing")
+            || access.has_permission("dashboard")
+            || access.has_permission("cashflow");
+    }
+    if (path.starts_with("/api/admin/order-types") || path.starts_with("/api/admin/raw-materials"))
+        && method == Method::GET
+    {
+        return access.has_permission("order_types")
+            || access.has_permission("instructions")
+            || access.has_permission("dashboard");
+    }
+    if path.starts_with("/api/admin/tracking") && method == Method::GET {
+        return access.has_permission("tracking")
+            || access.has_permission("instructions")
+            || access.has_permission("dashboard");
+    }
+    if path.starts_with("/api/admin/jobs") && method == Method::GET {
+        return access.has_permission("instructions")
+            || access.has_permission("tracking")
+            || access.has_permission("billing")
+            || access.has_permission("dashboard");
+    }
+    access.has_any_admin_permission()
 }
 
 // Middleware: CSRF & Admin Auth Guard for /api/admin/*
@@ -218,8 +305,56 @@ async fn admin_guard(
     let session = extract_session(&jar, &state.session_secret)
         .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid. Silakan login kembali.".to_string()))?;
 
-    if session.role != "admin" {
+    let access = resolve_user_access(&state.pool, &session.username)
+        .await?
+        .filter(|a| a.is_active)
+        .ok_or_else(|| AppError::Unauthorized("Akun tidak aktif atau tidak ditemukan.".to_string()))?;
+
+    if !access.has_any_admin_permission() {
         return Err(AppError::Forbidden("Hanya akun Admin yang diizinkan.".to_string()));
+    }
+
+    let path = req.uri().path().to_string();
+    let method = req.method().clone();
+    if !has_route_access(&access, &path, &method) {
+        return Err(AppError::Forbidden("Anda tidak memiliki izin RBAC untuk modul ini.".to_string()));
+    }
+
+    if method == Method::POST || method == Method::PUT || method == Method::PATCH || method == Method::DELETE {
+        let req_csrf = req.headers()
+            .get("X-CSRF-Token")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+
+        if !verify_csrf(&session.csrf, req_csrf) {
+            return Err(AppError::Forbidden("Token CSRF tidak valid.".to_string()));
+        }
+    }
+
+    req.extensions_mut().insert(session);
+    req.extensions_mut().insert(access);
+    Ok(next.run(req).await)
+}
+
+// Middleware: Strictly Superadmin Only (d.candra / role superadmin) for /api/admin/rbac/*
+async fn superadmin_guard(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let session = extract_session(&jar, &state.session_secret)
+        .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid. Silakan login kembali.".to_string()))?;
+
+    let access = resolve_user_access(&state.pool, &session.username)
+        .await?
+        .filter(|a| a.is_active)
+        .ok_or_else(|| AppError::Unauthorized("Akun tidak aktif atau tidak ditemukan.".to_string()))?;
+
+    if !access.is_superadmin || access.role != "superadmin" {
+        return Err(AppError::Forbidden(
+            "Hanya role Superadmin (d.candra) yang diizinkan mengakses manajemen RBAC.".to_string(),
+        ));
     }
 
     let method = req.method();
@@ -235,6 +370,7 @@ async fn admin_guard(
     }
 
     req.extensions_mut().insert(session);
+    req.extensions_mut().insert(access);
     Ok(next.run(req).await)
 }
 
@@ -248,7 +384,12 @@ async fn design_or_admin_guard(
     let session = extract_session(&jar, &state.session_secret)
         .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid. Silakan login kembali.".to_string()))?;
 
-    if session.role != "design" && session.role != "admin" {
+    let access = resolve_user_access(&state.pool, &session.username)
+        .await?
+        .filter(|a| a.is_active)
+        .ok_or_else(|| AppError::Unauthorized("Akun tidak aktif atau tidak ditemukan.".to_string()))?;
+
+    if !access.is_superadmin && !access.has_permission("design") && !access.has_permission("instructions") {
         return Err(AppError::Forbidden("Akses ditolak.".to_string()));
     }
 
@@ -265,6 +406,7 @@ async fn design_or_admin_guard(
     }
 
     req.extensions_mut().insert(session);
+    req.extensions_mut().insert(access);
     Ok(next.run(req).await)
 }
 
@@ -312,10 +454,9 @@ fn build_unified_router(state: AppState) -> Router {
 
     // 4. Design & Admin shared API routes (under design_or_admin_guard)
     let design_api_routes = Router::new()
-        .route("/api/jobs", get(|s: State<AppState>, jar: CookieJar| async move {
-            let session = extract_session(&jar, &s.session_secret);
-            let is_design = session.map(|sess| sess.role == "design").unwrap_or(true);
-            let jobs = list_all_jobs(&s.pool, is_design).await?;
+        .route("/api/jobs", get(|s: State<AppState>, axum::Extension(access): axum::Extension<ResolvedUserAccess>| async move {
+            let hide_costing = !(access.is_superadmin || access.has_permission("instructions") || access.has_permission("billing"));
+            let jobs = list_all_jobs(&s.pool, hide_costing).await?;
             Ok::<_, AppError>(Json(json!({ "jobs": jobs })))
         }))
         .route("/api/jobs/:id", patch(update_job))
@@ -330,9 +471,10 @@ fn build_unified_router(state: AppState) -> Router {
         .route("/api/website-preview/activity", get(send_public_order_activity))
         .route("/api/admin/public-url", get(public_url))
         .route("/api/admin/jobs", get(send_jobs).post(create_job))
-        .route("/api/admin/jobs/:id", patch(update_job))
+        .route("/api/admin/jobs/:id", patch(update_job).delete(delete_job))
         .route("/api/admin/jobs/:id/messages", get(send_messages).post(|s, id, p| post_message(s, id, "Instruksi", p)))
         .route("/api/admin/jobs/:id/upload/:kind", post(upload_job_files))
+        .route("/api/admin/jobs/:id/attachments/:att_id", delete(delete_job_attachment))
         .route("/api/admin/jobs/:id/customer-code", post(regenerate_customer_code))
         .route("/api/admin/tracking/:id", get(send_tracking_history).post(add_tracking))
         .route("/api/admin/invoices", get(send_invoices).post(create_invoice))
@@ -371,6 +513,15 @@ fn build_unified_router(state: AppState) -> Router {
         .route("/api/admin/marketing/connections/:platform", put(save_marketing_connection).delete(delete_marketing_connection))
         .layer(middleware::from_fn_with_state(state.clone(), admin_guard));
 
+    // 5b. Superadmin-only RBAC API routes (under superadmin_guard)
+    let rbac_api_routes = Router::new()
+        .route("/api/admin/rbac", get(send_rbac_overview))
+        .route("/api/admin/rbac/roles", post(create_rbac_role))
+        .route("/api/admin/rbac/roles/:id", put(update_rbac_role).delete(delete_rbac_role))
+        .route("/api/admin/rbac/users", post(create_rbac_user))
+        .route("/api/admin/rbac/users/:id", put(update_rbac_user).delete(delete_rbac_user))
+        .layer(middleware::from_fn_with_state(state.clone(), superadmin_guard));
+
     // 6. Static files from Vite build (frontend/dist/assets)
     let dist_dir = state.frontend_dir.join("dist");
     let assets_dir = dist_dir.join("assets");
@@ -388,6 +539,7 @@ fn build_unified_router(state: AppState) -> Router {
         .merge(public_api_routes)
         .merge(design_api_routes)
         .merge(admin_api_routes)
+        .merge(rbac_api_routes)
         .merge(static_routes)
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,

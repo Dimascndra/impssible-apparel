@@ -1,7 +1,10 @@
 export interface UserSession {
   ok: boolean;
   username: string;
-  role: 'admin' | 'design';
+  full_name?: string;
+  role: 'superadmin' | 'admin' | 'design' | string;
+  is_superadmin?: boolean;
+  permissions?: string[];
   csrf: string;
 }
 
@@ -113,7 +116,7 @@ export interface Invoice {
   total: number;
   paid: number;
   balance: number;
-  payment_status: 'BELUM_BAYAR' | 'DP' | 'LUNAS';
+  payment_status: 'BELUM_BAYAR' | 'BELUM BAYAR' | 'DP' | 'SEBAGIAN' | 'LUNAS';
   payments?: PaymentRecord[];
   latest_payment?: {
     date: string;
@@ -256,4 +259,42 @@ export interface MarketingAd {
   status: 'DRAFT' | 'APPROVED' | 'ACTIVE' | 'COMPLETED';
   start_date: string;
   end_date: string;
+}
+
+export interface RbacPermissionMeta {
+  key: string;
+  label: string;
+  description: string;
+  superadmin_only: boolean;
+}
+
+export interface RbacRole {
+  id: number;
+  name: string;
+  label: string;
+  description: string;
+  permissions: string[];
+  is_system: boolean;
+  user_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RbacUser {
+  id: number;
+  username: string;
+  full_name: string;
+  role: string;
+  role_label: string;
+  is_active: boolean;
+  custom_permissions: string[] | null;
+  effective_permissions: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RbacOverviewResponse {
+  permissions_catalog: RbacPermissionMeta[];
+  roles: RbacRole[];
+  users: RbacUser[];
 }

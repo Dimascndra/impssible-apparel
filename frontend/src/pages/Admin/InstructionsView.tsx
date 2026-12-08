@@ -16,7 +16,8 @@ import {
   CheckCircle,
   Copy,
   ExternalLink,
-  DollarSign
+  DollarSign,
+  Trash2
 } from 'lucide-react';
 import {
   BrandInput,
@@ -67,6 +68,8 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   const [editDesigner, setEditDesigner] = useState('');
   const [editComputer, setEditComputer] = useState('');
   const [isUpdatingJob, setIsUpdatingJob] = useState(false);
+  const [isDeletingJob, setIsDeletingJob] = useState(false);
+  const [deletingAttId, setDeletingAttId] = useState<number | null>(null);
 
   // Chat state
   const [messages, setMessages] = useState<JobMessage[]>([]);
@@ -220,6 +223,55 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
     }
   };
 
+  // Delete SPK
+  const handleDeleteJob = async (job: Job) => {
+    if (
+      !window.confirm(
+        `Hapus SPK ${job.spk} (${job.customer})? Semua lampiran, obrolan internal, dan riwayat tracking produksi untuk SPK ini akan ikut terhapus permanen.`
+      )
+    ) {
+      return;
+    }
+
+    setIsDeletingJob(true);
+    try {
+      await apiClient(`/api/admin/jobs/${job.id}`, { method: 'DELETE' });
+      if (selectedJob?.id === job.id) {
+        onSelectJob(null);
+      }
+      onRefreshJobs();
+      alert(`SPK ${job.spk} berhasil dihapus.`);
+    } catch (err: any) {
+      alert('Gagal menghapus SPK: ' + err.message);
+    } finally {
+      setIsDeletingJob(false);
+    }
+  };
+
+  // Delete Attachment
+  const handleDeleteAttachment = async (attId: number, filename: string) => {
+    if (!selectedJob) return;
+    if (!window.confirm(`Hapus lampiran "${filename}" dari SPK ${selectedJob.spk}?`)) {
+      return;
+    }
+
+    setDeletingAttId(attId);
+    try {
+      const res = await apiClient<{ job?: Job }>(
+        `/api/admin/jobs/${selectedJob.id}/attachments/${attId}`,
+        { method: 'DELETE' }
+      );
+      if (res.job) {
+        onSelectJob(res.job);
+      }
+      onRefreshJobs();
+    } catch (err: any) {
+      alert('Gagal menghapus lampiran: ' + err.message);
+    } finally {
+      setDeletingAttId(null);
+    }
+  };
+
   // Upload Reference File
   const handleUploadReference = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -294,7 +346,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
           className="px-5 py-3 rounded-xl bg-[#ff1b1b] hover:bg-[#e01616] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-[#ff1b1b]/20 transition"
         >
           <Plus className="w-4 h-4" />
-          <span>+ Instruksi Baru</span>
+          <span>Instruksi Baru</span>
         </button>
       </div>
 
@@ -410,20 +462,33 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                   </p>
                 </div>
 
-                {/* Customer Code Box */}
-                <div className="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 flex items-center gap-3">
-                  <div>
-                    <span className="text-[9px] uppercase font-bold text-neutral-500 block">Kode Customer</span>
-                    <strong className="font-mono text-xs tracking-widest text-neutral-900">
-                      {selectedJob.customer_code || 'BELUM DIBUAT'}
-                    </strong>
+                {/* Customer Code & Delete Action */}
+                <div className="flex items-center gap-2">
+                  <div className="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 flex items-center gap-3">
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-neutral-500 block">Kode Customer</span>
+                      <strong className="font-mono text-xs tracking-widest text-neutral-900">
+                        {selectedJob.customer_code || 'BELUM DIBUAT'}
+                      </strong>
+                    </div>
+                    <button
+                      onClick={handleRegenerateCode}
+                      className="p-1.5 rounded-lg bg-white hover:bg-neutral-200 border border-neutral-300 text-neutral-700"
+                      title="Buat ulang kode akses"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-[#ff1b1b]" />
+                    </button>
                   </div>
+
                   <button
-                    onClick={handleRegenerateCode}
-                    className="p-1.5 rounded-lg bg-white hover:bg-neutral-200 border border-neutral-300 text-neutral-700"
-                    title="Buat ulang kode akses"
+                    type="button"
+                    onClick={() => handleDeleteJob(selectedJob)}
+                    disabled={isDeletingJob}
+                    title="Hapus SPK"
+                    className="p-2.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 transition flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-[#ff1b1b]" />
+                    <Trash2 className="w-4 h-4" />
+                    <span>{isDeletingJob ? 'Menghapus...' : 'Hapus'}</span>
                   </button>
                 </div>
               </div>
@@ -437,18 +502,32 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-neutral-400 block text-[11px]">HPP per Unit / Pcs:</span>
-                    <strong className="text-base font-bold text-white">
-                      {formatRupiah(selectedJob.hpp_unit || 0)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-neutral-400 block text-[11px]">Total Anggaran HPP ({selectedJob.qty} pcs):</span>
-                    <strong className="text-base font-bold text-[#d4af37]">
-                      {formatRupiah((selectedJob.hpp_unit || 0) * (selectedJob.qty || 1))}
-                    </strong>
-                  </div>
+                  {(() => {
+                    const hppUnit =
+                      (selectedJob as any).costing?.hpp_unit ??
+                      (selectedJob as any).hpp_unit_snapshot ??
+                      selectedJob.hpp_unit ??
+                      0;
+                    const totalHpp =
+                      (selectedJob as any).costing?.total_hpp ??
+                      hppUnit * (selectedJob.qty || 1);
+                    return (
+                      <>
+                        <div>
+                          <span className="text-neutral-400 block text-[11px]">HPP per Unit / Pcs:</span>
+                          <strong className="text-base font-bold text-white">
+                            {formatRupiah(hppUnit)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-neutral-400 block text-[11px]">Total Anggaran HPP ({selectedJob.qty} pcs):</span>
+                          <strong className="text-base font-bold text-[#d4af37]">
+                            {formatRupiah(totalHpp)}
+                          </strong>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -570,9 +649,20 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                             {att.filename}
                           </a>
                         </div>
-                        <span className="text-[10px] text-neutral-400 whitespace-nowrap">
-                          {Math.ceil(att.size / 1024)} KB
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] text-neutral-400 whitespace-nowrap">
+                            {Math.ceil(att.size / 1024)} KB
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAttachment(att.id, att.filename)}
+                            disabled={deletingAttId === att.id}
+                            title={`Hapus ${att.filename}`}
+                            className="p-1 rounded-lg hover:bg-red-50 text-red-500 transition disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))
                   ) : (

@@ -58,16 +58,35 @@ export const DesignWorkspace: React.FC = () => {
         const me = await apiClient<any>('/api/auth/me');
         const role = me.role || me.user?.role;
         const username = me.username || me.user?.username || 'desain';
+        const full_name = me.full_name || me.user?.full_name || '';
+        const is_superadmin = Boolean(me.is_superadmin ?? me.user?.is_superadmin ?? role === 'superadmin');
+        const permissions: string[] = Array.isArray(me.permissions)
+          ? me.permissions
+          : Array.isArray(me.user?.permissions)
+            ? me.user.permissions
+            : [];
         const csrf = me.csrf || me.user?.csrf;
 
-        if (role !== 'design' && role !== 'admin') {
-          navigate('/login');
+        const hasDesignAccess =
+          is_superadmin ||
+          role === 'superadmin' ||
+          permissions.includes('design');
+
+        if (!hasDesignAccess) {
+          if (permissions.some((p) => p !== 'design')) {
+            navigate('/admin/dashboard', { replace: true });
+          } else {
+            navigate('/login', { replace: true });
+          }
           return;
         }
         setSession({
           ok: true,
           username,
+          full_name,
           role,
+          is_superadmin,
+          permissions,
           csrf,
         });
         if (csrf) setCsrfToken(csrf);

@@ -283,7 +283,7 @@ body.ticker-active { padding-bottom: 54px; }
 .public-footer p { margin: 5px 0 0; color: #777; }
 .public-footer > a { color: var(--public-primary); font-weight: 850; }
 .product-modal { position: fixed; inset: 0; background: rgba(0,0,0,.82); z-index: 80; overflow: auto; padding: clamp(10px, 4vw, 50px); }
-.product-dialog { max-width: 1280px; margin: auto; background: white; min-height: 600px; display: grid; grid-template-columns: 1.05fr .95fr; position: relative; }
+.product-dialog { max-width: 1280px; margin: auto; background: white; color: #111; min-height: 600px; display: grid; grid-template-columns: 1.05fr .95fr; position: relative; }
 .product-close { position: fixed; top: 18px; right: 23px; width: 45px; height: 45px; border-radius: 50%; border: 1px solid #555; color: white; background: #111; z-index: 2; font-size: 1.5rem; cursor: pointer; }
 .product-detail-media { background: #121212; padding: 20px; min-width: 0; }
 #productMainImage { aspect-ratio: 4/4.5; }

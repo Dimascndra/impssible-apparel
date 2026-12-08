@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{FromRow, PgPool};
 
-use crate::auth::AuthSession;
 use crate::error::AppError;
 use crate::modules::master::{get_order_types_list, PublicOrderType};
+use crate::modules::rbac::ResolvedUserAccess;
 use crate::state::AppState;
 use crate::upload_security::{build_safe_media_response, save_verified_upload, UploadKind};
 
@@ -369,11 +369,11 @@ pub struct UpdateJobPayload {
 
 pub async fn update_job(
     State(state): State<AppState>,
-    Extension(session): Extension<AuthSession>,
+    Extension(access): Extension<ResolvedUserAccess>,
     Path(id): Path<i64>,
     Json(payload): Json<UpdateJobPayload>,
 ) -> Result<Json<Value>, AppError> {
-    let is_design_role = session.role == "design";
+    let is_design_role = !(access.is_superadmin || access.has_permission("instructions"));
 
     if is_design_role
         && (payload.spk.is_some()
@@ -514,11 +514,11 @@ pub async fn post_message(
 
 pub async fn upload_job_files(
     State(state): State<AppState>,
-    Extension(session): Extension<AuthSession>,
+    Extension(access): Extension<ResolvedUserAccess>,
     Path((id, kind)): Path<(i64, String)>,
     mut multipart: Multipart,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let is_design_role = session.role == "design";
+    let is_design_role = !(access.is_superadmin || access.has_permission("instructions"));
     if is_design_role && kind != "preview" && kind != "cdr" {
         return Err(AppError::Forbidden(
             "Akun desainer hanya dapat mengunggah file preview atau .cdr.".to_string(),
@@ -636,4 +636,107 @@ pub async fn regenerate_customer_code(
         .ok_or_else(|| AppError::NotFound("SPK tidak ditemukan.".to_string()))?;
 
     Ok(Json(json!({ "customer_code": new_code, "job": public_job })))
+}
+
+fn remove_uploaded_file_best_effort(upload_dir: &std::path::Path, stored_name: &str) {
+    if stored_name.is_empty()
+        || stored_name.contains('/')
+        || stored_name.contains('\\')
+        || stored_name.contains("..")
+    {
+        return;
+    }
+
+    let path = upload_dir.join(stored_name);
+    if let Err(err) = std::fs::remove_file(&path) {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!("Gagal menghapus file fisik {:?}: {}", path, err);
+        }
+    }
+}
+
+pub async fn delete_job(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>, AppError> {
+    let mut tx = state.pool.begin().await?;
+
+    let job_row: Option<(String, String)> = sqlx::query_as(
+        "SELECT spk, customer FROM jobs WHERE id = $1"
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let (spk, customer) = job_row
+        .ok_or_else(|| AppError::NotFound("SPK tidak ditemukan.".to_string()))?;
+
+    let stored_files: Vec<String> = sqlx::query_scalar(
+        "SELECT stored_name FROM attachments WHERE job_id = $1"
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    sqlx::query("DELETE FROM jobs WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+
+    for stored_name in stored_files {
+        remove_uploaded_file_best_effort(&state.upload_dir, &stored_name);
+    }
+
+    Ok(Json(json!({
+        "ok": true,
+        "deleted_id": id,
+        "spk": spk,
+        "customer": customer
+    })))
+}
+
+pub async fn delete_job_attachment(
+    State(state): State<AppState>,
+    Path((id, att_id)): Path<(i64, i64)>,
+) -> Result<Json<Value>, AppError> {
+    let mut tx = state.pool.begin().await?;
+
+    let att_row: Option<(String, String)> = sqlx::query_as(
+        "SELECT stored_name, filename FROM attachments WHERE id = $1 AND job_id = $2"
+    )
+    .bind(att_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let (stored_name, filename) = att_row
+        .ok_or_else(|| AppError::NotFound("Lampiran berkas tidak ditemukan.".to_string()))?;
+
+    sqlx::query("DELETE FROM attachments WHERE id = $1 AND job_id = $2")
+        .bind(att_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("UPDATE jobs SET updated_at = NOW() WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+
+    remove_uploaded_file_best_effort(&state.upload_dir, &stored_name);
+
+    let public_job = get_job_by_id(&state.pool, id, false)
+        .await?
+        .ok_or_else(|| AppError::NotFound("SPK tidak ditemukan.".to_string()))?;
+
+    Ok(Json(json!({
+        "ok": true,
+        "deleted_attachment_id": att_id,
+        "filename": filename,
+        "job": public_job
+    })))
 }

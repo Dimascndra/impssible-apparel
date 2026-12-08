@@ -6,5 +6,6 @@ pub mod jobs;
 pub mod master;
 pub mod marketing;
 pub mod pdf;
+pub mod rbac;
 pub mod website;
 pub mod tracking;

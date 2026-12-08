@@ -25,13 +25,24 @@ export const Login: React.FC = () => {
       });
 
       const role = data.role || data.user?.role;
+      const isSuperadmin = Boolean(data.is_superadmin ?? data.user?.is_superadmin ?? role === 'superadmin');
+      const permissions: string[] = Array.isArray(data.permissions)
+        ? data.permissions
+        : Array.isArray(data.user?.permissions)
+          ? data.user.permissions
+          : [];
       const csrf = data.csrf || data.user?.csrf;
 
       if (csrf) {
         setCsrfToken(csrf);
       }
 
-      if (role === 'admin') {
+      const hasAdminPortalAccess =
+        isSuperadmin ||
+        role === 'superadmin' ||
+        permissions.some((perm) => perm !== 'design');
+
+      if (hasAdminPortalAccess) {
         navigate('/admin/dashboard');
       } else {
         navigate('/desain');

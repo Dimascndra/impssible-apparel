@@ -69,11 +69,15 @@ export const BillingView: React.FC<BillingViewProps> = ({
     const job = jobs.find((j) => j.id === id);
     if (job) {
       setCustomer(job.customer);
+      const unitPrice =
+        (job as any).costing?.selling_price ||
+        (job as any).selling_price_snapshot ||
+        110000;
       setItems([
         {
           name: `${job.product} (${job.spk})`,
           qty: job.qty || 1,
-          price: 110000,
+          price: unitPrice,
         },
       ]);
     }
@@ -112,30 +116,21 @@ export const BillingView: React.FC<BillingViewProps> = ({
     try {
       const payload: any = {
         customer: customer.trim(),
-        customer_phone: phone.trim() || undefined,
-        customer_address: address.trim() || undefined,
+        address: address.trim() || undefined,
         invoice_date: invoiceDate,
         due_date: dueDate || invoiceDate,
         job_id: selectedSpkId ? Number(selectedSpkId) : null,
         items: items.map((it) => ({
-          name: it.name,
+          description: it.name,
           qty: Number(it.qty),
           price: Number(it.price),
-          total: Number(it.qty) * Number(it.price),
         })),
-        subtotal: calculateSubtotal(),
         discount: Number(discount),
-        shipping_cost: Number(shipping),
-        total: calculateTotal(),
+        shipping: Number(shipping),
+        paid: Number(initialPayment) || 0,
+        payment_date: invoiceDate,
+        payment_method: paymentMethod,
       };
-
-      if (initialPayment > 0) {
-        payload.payment = {
-          amount: Number(initialPayment),
-          method: paymentMethod,
-          date: invoiceDate,
-        };
-      }
 
       const res = await apiClient<{ invoice: Invoice }>('/api/admin/invoices', {
         method: 'POST',
@@ -184,7 +179,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
           method: 'POST',
           body: JSON.stringify({
             amount: Number(payAmount),
-            payment_date: payDate,
+            date: payDate,
             method: payMethod,
             note: payNote.trim() || undefined,
           }),
@@ -253,7 +248,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
           className="px-5 py-2.5 rounded-xl bg-[#ff1b1b] hover:bg-[#e01616] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-[#ff1b1b]/20 transition"
         >
           <Plus className="w-4 h-4" />
-          <span>+ Buat Invoice Baru</span>
+          <span>Buat Invoice Baru</span>
         </button>
       </div>
 
@@ -306,7 +301,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               ) : (
                 invoices.map((inv) => {
                   const isPaidOff = inv.payment_status === 'LUNAS';
-                  const isDp = inv.payment_status === 'DP';
+                  const isDp = inv.payment_status === 'DP' || inv.payment_status === 'SEBAGIAN';
 
                   return (
                     <tr key={inv.id} className="hover:bg-neutral-50 transition">
@@ -519,7 +514,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                     <span>Subtotal:</span>
                     <span className="font-semibold">{formatRupiah(calculateSubtotal())}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center justify-between gap-4 text-neutral-700 font-medium">
                     <span>Potongan Diskon (Rp):</span>
                     <BrandInput
                       type="number"
@@ -530,7 +525,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                       className="w-32 px-2 py-1 text-right"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center justify-between gap-4 text-neutral-700 font-medium">
                     <span>Ongkos Kirim (Rp):</span>
                     <BrandInput
                       type="number"

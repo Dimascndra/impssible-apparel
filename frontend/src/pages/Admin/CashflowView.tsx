@@ -48,15 +48,29 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
 
   // Expense form state
-  const [expenseCategory, setExpenseCategory] = useState('Bahan Baku & Produksi');
+  const [expenseCategory, setExpenseCategory] = useState('BAHAN BAKU');
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseAmount, setExpenseAmount] = useState<number>(0);
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10));
   const [isSavingExpense, setIsSavingExpense] = useState(false);
 
-  const summary = cashflow.summary || { income: 0, expenses: 0, balance: 0 };
-  const perSpk = cashflow.per_spk || [];
-  const transactions = cashflow.transactions || [];
+  const rawSummary: any = cashflow.summary || {};
+  const summary = {
+    income: rawSummary.total_in ?? rawSummary.income ?? 0,
+    expenses: rawSummary.total_out ?? rawSummary.expenses ?? 0,
+    balance: rawSummary.cash_balance ?? rawSummary.balance ?? 0,
+  };
+  const perSpk: any[] = cashflow.per_spk || [];
+  const transactions: any[] = cashflow.transactions || [];
+  const categories: string[] = (cashflow as any).categories || [
+    'BAHAN BAKU',
+    'PRINT & PRESS',
+    'JAHIT',
+    'LISTRIK & SEWA',
+    'MARKETING',
+    'OPERASIONAL',
+    'LAINNYA',
+  ];
 
   const filteredSpk = perSpk.filter(
     (item) =>
@@ -77,7 +91,7 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
           category: expenseCategory,
           description: expenseDesc.trim(),
           amount: Number(expenseAmount),
-          expense_date: expenseDate,
+          date: expenseDate,
         }),
       });
       alert('Pengeluaran berhasil dicatat ke arus kas.');
@@ -120,7 +134,7 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
           className="px-5 py-2.5 rounded-xl bg-neutral-900 hover:bg-black text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition"
         >
           <Plus className="w-4 h-4" />
-          <span>+ Catat Pengeluaran</span>
+          <span>Catat Pengeluaran</span>
         </button>
       </div>
 
@@ -188,8 +202,16 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
                 Tidak ada data keuntungan SPK.
               </div>
             ) : (
-              filteredSpk.map((item) => (
-                <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              filteredSpk.map((item) => {
+                const totalIncome = item.income ?? item.total_income ?? 0;
+                const totalHpp = item.hpp_required ?? item.total_hpp ?? 0;
+                const profit = item.projected_profit ?? item.profit ?? (totalIncome - totalHpp);
+                const revBase = item.projected_revenue || totalIncome || 0;
+                const profitPct =
+                  item.profit_percentage ??
+                  (revBase > 0 ? Math.round((profit / revBase) * 1000) / 10 : 0);
+                return (
+                <div key={item.job_id ?? item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="flex items-center gap-2">
                       <strong className="text-neutral-900 font-bold">{item.spk}</strong>
@@ -203,21 +225,22 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
                   <div className="flex items-center gap-6 sm:text-right">
                     <div>
                       <span className="text-[10px] text-neutral-400 block">Pemasukan</span>
-                      <strong className="text-neutral-800">{formatRupiah(item.total_income)}</strong>
+                      <strong className="text-neutral-800">{formatRupiah(totalIncome)}</strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-neutral-400 block">Budget HPP</span>
-                      <span className="text-neutral-600">{formatRupiah(item.total_hpp)}</span>
+                      <span className="text-neutral-600">{formatRupiah(totalHpp)}</span>
                     </div>
                     <div>
                       <span className="text-[10px] text-neutral-400 block">Laba Bersih</span>
-                      <strong className={`font-bold ${item.profit >= 0 ? 'text-[#13a45a]' : 'text-red-600'}`}>
-                        {formatRupiah(item.profit)} ({item.profit_percentage || 0}%)
+                      <strong className={`font-bold ${profit >= 0 ? 'text-[#13a45a]' : 'text-red-600'}`}>
+                        {formatRupiah(profit)} ({profitPct}%)
                       </strong>
                     </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -238,7 +261,7 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
               </div>
             ) : (
               transactions.map((tx) => {
-                const isIncome = tx.type === 'INCOME';
+                const isIncome = tx.type === 'MASUK' || tx.type === 'INCOME';
                 return (
                   <div
                     key={tx.id}
@@ -251,11 +274,13 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
                             isIncome ? 'bg-[#13a45a]' : 'bg-red-500'
                           }`}
                         />
-                        <strong className="text-neutral-900 font-bold">{tx.category}</strong>
+                        <strong className="text-neutral-900 font-bold">
+                          {tx.category || (isIncome ? tx.method || 'PEMBAYARAN INVOICE' : 'PENGELUARAN')}
+                        </strong>
                       </div>
                       <p className="text-neutral-600 mt-1">{tx.description}</p>
                       <span className="text-[10px] text-neutral-400 block mt-0.5">
-                        {formatDate(tx.date)} {tx.reference_no && `· Ref: ${tx.reference_no}`}
+                        {formatDate(tx.date)} {(tx.invoice_no || tx.reference_no) && `· Ref: ${tx.invoice_no || tx.reference_no}`}
                       </span>
                     </div>
 
@@ -306,12 +331,11 @@ export const CashflowView: React.FC<CashflowViewProps> = ({ cashflow, onRefreshA
                   value={expenseCategory}
                   onChange={(e) => setExpenseCategory(e.target.value)}
                 >
-                  <option value="Bahan Baku & Produksi">Bahan Baku & Produksi</option>
-                  <option value="Listrik & Utilitas Workshop">Listrik & Utilitas Workshop</option>
-                  <option value="Gaji / Upah Tukang Jahit">Gaji / Upah Tukang Jahit</option>
-                  <option value="Biaya Ekspedisi / Pengiriman">Biaya Ekspedisi / Pengiriman</option>
-                  <option value="Maintenance Mesin Sublim">Maintenance Mesin Sublim</option>
-                  <option value="Konsumsi & Lainnya">Konsumsi & Lainnya</option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
                 </BrandSelect>
               </div>
 

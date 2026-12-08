@@ -23,15 +23,15 @@ interface DashboardViewProps {
   onSelectJob: (job: Job) => void;
 }
 
-const STAGES = [
-  'Antrean Desain',
-  'Proses Desain',
-  'ACC Desain',
-  'Cetak Pola',
-  'Press Sublim',
-  'Jahit',
-  'QC & Finishing',
-  'Siap Diambil/Kirim',
+const STAGES: Array<{ code: string; label: string }> = [
+  { code: 'DESAIN', label: 'Desain' },
+  { code: 'APPROVAL', label: 'ACC Desain' },
+  { code: 'PRINTING', label: 'Cetak Pola' },
+  { code: 'PRESS', label: 'Press Sublim' },
+  { code: 'JAHIT', label: 'Jahit' },
+  { code: 'QC', label: 'QC & Finishing' },
+  { code: 'PACKING', label: 'Packing' },
+  { code: 'SELESAI', label: 'Siap Diambil/Kirim' },
 ];
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -50,12 +50,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Compute stage distribution
   const stageCounts: Record<string, number> = {};
   STAGES.forEach((s) => {
-    stageCounts[s] = 0;
+    stageCounts[s.code] = 0;
   });
   jobs.forEach((j) => {
-    const stage = j.production?.stage || 'Antrean Desain';
-    if (stageCounts[stage] !== undefined) {
-      stageCounts[stage]++;
+    const rawStage = (j.production?.stage || '').toUpperCase().trim();
+    if (stageCounts[rawStage] !== undefined) {
+      stageCounts[rawStage]++;
     }
   });
 
@@ -141,15 +141,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              {STAGES.map((stageName, idx) => {
-                const count = stageCounts[stageName] || 0;
+              {STAGES.map((stage, idx) => {
+                const count = stageCounts[stage.code] || 0;
                 return (
-                  <div key={stageName} className="flex items-center justify-between text-xs py-1.5 border-b border-neutral-100 last:border-0">
+                  <div key={stage.code} className="flex items-center justify-between text-xs py-1.5 border-b border-neutral-100 last:border-0">
                     <div className="flex items-center gap-2.5">
                       <span className="w-5 h-5 rounded-full bg-neutral-100 text-neutral-600 font-bold flex items-center justify-center text-[10px]">
                         {idx + 1}
                       </span>
-                      <span className="font-semibold text-neutral-800">{stageName}</span>
+                      <span className="font-semibold text-neutral-800">{stage.label}</span>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${
                       count > 0 ? 'bg-[#ff1b1b]/10 text-[#ff1b1b]' : 'bg-neutral-100 text-neutral-400'

@@ -11,6 +11,8 @@ import { MarketingView } from './MarketingView';
 import { WebsiteView } from './WebsiteView';
 import { CashflowView } from './CashflowView';
 import { BillingView } from './BillingView';
+import { RbacView } from './RbacView';
+import { UserSession } from '../../types';
 
 export const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
   dashboard: '/admin/dashboard',
@@ -21,6 +23,7 @@ export const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
   website: '/admin/website',
   cashflow: '/admin/cashflow',
   billing: '/admin/invoice',
+  rbac: '/admin/rbac',
 };
 
 const SLUG_TO_TAB: Record<string, AdminTab> = {
@@ -37,6 +40,7 @@ const SLUG_TO_TAB: Record<string, AdminTab> = {
   cashflow: 'cashflow',
   invoice: 'billing',
   billing: 'billing',
+  rbac: 'rbac',
 };
 
 const TAB_TITLES: Record<AdminTab, string> = {
@@ -48,6 +52,7 @@ const TAB_TITLES: Record<AdminTab, string> = {
   website: 'Website Publik',
   cashflow: 'Cashflow',
   billing: 'Invoice & Kwitansi',
+  rbac: 'Manajemen RBAC',
 };
 
 export const AdminDashboard: React.FC = () => {
@@ -56,6 +61,7 @@ export const AdminDashboard: React.FC = () => {
 
   const currentTab: AdminTab = (tab && SLUG_TO_TAB[tab.toLowerCase()]) || 'dashboard';
 
+  const [session, setSession] = useState<UserSession | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]);
@@ -87,55 +93,72 @@ export const AdminDashboard: React.FC = () => {
     document.title = `${TAB_TITLES[currentTab]} — IMPOSSIBLE APPAREL`;
   }, [currentTab]);
 
-  const loadAllData = async () => {
+  const loadAllData = useCallback(async () => {
+    if (!session) return;
     try {
+      const isSuperadmin = Boolean(session.is_superadmin || session.role === 'superadmin');
+      const perms = new Set(session.permissions || []);
+      const hasAny = (...keys: string[]) => isSuperadmin || keys.some((k) => perms.has(k));
+
       const [jobsRes, invRes, rmRes, otRes, cfRes] = await Promise.allSettled([
-        apiClient<{ jobs: Job[] }>('/api/admin/jobs'),
-        apiClient<{ invoices: Invoice[] }>('/api/admin/invoices'),
-        apiClient<{ raw_materials: RawMaterial[] }>('/api/admin/raw-materials'),
-        apiClient<{ order_types: OrderType[] }>('/api/admin/order-types'),
-        apiClient<any>('/api/admin/cashflow'),
+        hasAny('dashboard', 'instructions', 'tracking', 'billing')
+          ? apiClient<{ jobs: Job[] }>('/api/admin/jobs')
+          : Promise.resolve(null),
+        hasAny('dashboard', 'billing')
+          ? apiClient<{ invoices: Invoice[] }>('/api/admin/invoices')
+          : Promise.resolve(null),
+        hasAny('order_types')
+          ? apiClient<{ raw_materials: RawMaterial[] }>('/api/admin/raw-materials')
+          : Promise.resolve(null),
+        hasAny('order_types', 'dashboard', 'instructions')
+          ? apiClient<{ order_types: OrderType[] }>('/api/admin/order-types')
+          : Promise.resolve(null),
+        hasAny('dashboard', 'cashflow')
+          ? apiClient<any>('/api/admin/cashflow')
+          : Promise.resolve(null),
       ]);
 
-      if (jobsRes.status === 'fulfilled' && jobsRes.value.jobs) {
+      if (jobsRes.status === 'fulfilled' && jobsRes.value?.jobs) {
         setJobs(jobsRes.value.jobs);
-        if (selectedJob) {
-          const fresh = jobsRes.value.jobs.find((j) => j.id === selectedJob.id);
-          if (fresh) setSelectedJob(fresh);
-        }
+        setSelectedJob((prev) => {
+          if (!prev) return prev;
+          return jobsRes.value!.jobs.find((j) => j.id === prev.id) || null;
+        });
       }
 
-      if (invRes.status === 'fulfilled' && invRes.value.invoices) {
+      if (invRes.status === 'fulfilled' && invRes.value?.invoices) {
         setInvoices(invRes.value.invoices);
       }
 
-      if (rmRes.status === 'fulfilled' && rmRes.value.raw_materials) {
+      if (rmRes.status === 'fulfilled' && rmRes.value?.raw_materials) {
         setRawMaterials(rmRes.value.raw_materials);
       }
 
-      if (otRes.status === 'fulfilled' && otRes.value.order_types) {
+      if (otRes.status === 'fulfilled' && otRes.value?.order_types) {
         setOrderTypes(otRes.value.order_types);
       }
 
-      if (cfRes.status === 'fulfilled') {
+      if (cfRes.status === 'fulfilled' && cfRes.value) {
         setCashflow(cfRes.value);
       }
     } catch (err: any) {
       console.error('Error fetching admin data:', err);
     }
-  };
+  }, [session]);
 
   useEffect(() => {
+    if (!session) return;
     loadAllData();
     const interval = setInterval(loadAllData, 10000);
     return () => clearInterval(interval);
-  }, []);
+  }, [session, loadAllData]);
 
   return (
     <AdminLayout
       currentTab={currentTab}
       onTabChange={handleTabChange}
       onRefreshAll={loadAllData}
+      onSessionLoaded={setSession}
     >
       {currentTab === 'dashboard' && (
         <DashboardView
@@ -195,6 +218,11 @@ export const AdminDashboard: React.FC = () => {
           setIsCreateModalOpen={setIsCreateInvoiceOpen}
         />
       )}
+
+      {currentTab === 'rbac' &&
+        (session?.is_superadmin || session?.role === 'superadmin') && (
+          <RbacView currentUsername={session.username} />
+        )}
     </AdminLayout>
   );
 };

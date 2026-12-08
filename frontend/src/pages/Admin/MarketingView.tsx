@@ -76,19 +76,28 @@ export const MarketingView: React.FC = () => {
     e.preventDefault();
     setIsGenerating(true);
     try {
-      const res = await apiClient('/api/admin/marketing/generate', {
+      const res = await apiClient<any>('/api/admin/marketing/generate', {
         method: 'POST',
         body: JSON.stringify({
           product: genProduct,
-          platform: genPlatform,
-          tone: genTone,
-          prompt: genPrompt,
+          content_type: genPlatform,
+          audience: genTone,
+          offer: genPrompt,
         }),
       });
-      setGeneratedResult(res);
-      setPostTitle(`Konten ${genPlatform} - ${genProduct || 'Custom Apparel'}`);
-      setPostCaption(res.caption || res.copy || '');
-      setPostHashtags(res.hashtags || '#impossibleapparel #customjersey');
+      const draft = res.draft || res;
+      setGeneratedResult(draft);
+      setPostTitle(draft.title || `Konten ${genPlatform} - ${genProduct || 'Custom Apparel'}`);
+      const captionText =
+        draft.caption_instagram ||
+        draft.caption ||
+        draft.copy ||
+        [draft.hook, draft.body, draft.cta].filter(Boolean).join('\n\n');
+      setPostCaption(captionText);
+      const tags = Array.isArray(draft.hashtags)
+        ? draft.hashtags.join(' ')
+        : draft.hashtags || '#impossibleapparel #customjersey';
+      setPostHashtags(tags);
       setPostPlatform(genPlatform);
     } catch (err: any) {
       alert('Gagal menghasilkan AI copy: ' + err.message);
@@ -102,13 +111,22 @@ export const MarketingView: React.FC = () => {
     e.preventDefault();
     setIsSavingPost(true);
     try {
+      const tagArr = postHashtags
+        .split(/\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const lines = postCaption.split('\n').map((s) => s.trim()).filter(Boolean);
+      const hookText = generatedResult?.hook || lines[0] || postTitle;
+      const bodyText = generatedResult?.body || lines.slice(1).join('\n') || postCaption;
       await apiClient('/api/admin/marketing/posts', {
         method: 'POST',
         body: JSON.stringify({
           title: postTitle,
-          caption: postCaption,
-          platform: postPlatform,
-          hashtags: postHashtags,
+          hook: hookText,
+          body: bodyText,
+          caption_instagram: postCaption,
+          platforms: [postPlatform.toUpperCase()],
+          hashtags: tagArr,
           status: 'DRAFT',
         }),
       });
@@ -116,6 +134,7 @@ export const MarketingView: React.FC = () => {
       setPostTitle('');
       setPostCaption('');
       setPostHashtags('');
+      setGeneratedResult(null);
       setSubTab('library');
       loadMarketingData();
     } catch (err: any) {
@@ -188,14 +207,21 @@ export const MarketingView: React.FC = () => {
     e.preventDefault();
     setIsSavingAd(true);
     try {
+      let durationDays = 7;
+      if (adStart && adEnd) {
+        const diffMs = new Date(adEnd).getTime() - new Date(adStart).getTime();
+        if (!Number.isNaN(diffMs) && diffMs >= 0) {
+          durationDays = Math.max(1, Math.round(diffMs / 86400000) + 1);
+        }
+      }
       await apiClient('/api/admin/marketing/ads', {
         method: 'POST',
         body: JSON.stringify({
-          campaign_name: adCampaign,
+          name: adCampaign.trim(),
           platform: adPlatform,
-          budget: Number(adBudget),
-          start_date: adStart,
-          end_date: adEnd,
+          daily_budget: Number(adBudget),
+          duration_days: durationDays,
+          creative_notes: adStart && adEnd ? `Periode: ${adStart} s/d ${adEnd}` : undefined,
         }),
       });
       alert('Rencana iklan berhasil dibuat.');
@@ -296,7 +322,7 @@ export const MarketingView: React.FC = () => {
             <div className="bg-[#101011] text-white border border-[#222] rounded-2xl p-5 shadow-sm">
               <span className="text-xs font-bold uppercase text-neutral-400">Total Budget Iklan</span>
               <div className="text-2xl font-black text-[#d4af37] my-2">
-                {formatRupiah(adsList.reduce((acc, a) => acc + (a.budget || 0), 0))}
+                {formatRupiah(adsList.reduce((acc, a) => acc + (a.daily_budget ?? a.budget ?? 0), 0))}
               </div>
               <small className="text-neutral-400 text-xs">Rencana anggaran Meta & TikTok</small>
             </div>
@@ -520,7 +546,9 @@ export const MarketingView: React.FC = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                       <div>
                         <strong className="text-sm font-bold text-neutral-900">{post.title}</strong>
-                        <span className="text-neutral-500 ml-2">Platform: {post.platform}</span>
+                        <span className="text-neutral-500 ml-2">
+                          Platform: {Array.isArray(post.platforms) ? post.platforms.join(', ') : (post.platform || 'INSTAGRAM')}
+                        </span>
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] bg-neutral-200 text-neutral-700">
                         {post.status}
@@ -528,11 +556,13 @@ export const MarketingView: React.FC = () => {
                     </div>
 
                     <p className="text-neutral-700 leading-relaxed my-2 line-clamp-3">
-                      {post.caption}
+                      {post.caption_instagram || post.caption || [post.hook, post.body].filter(Boolean).join(' — ')}
                     </p>
 
                     <div className="pt-3 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-[11px] text-neutral-400">{post.hashtags}</span>
+                      <span className="text-[11px] text-neutral-400">
+                        {Array.isArray(post.hashtags) ? post.hashtags.join(' ') : post.hashtags}
+                      </span>
 
                       <div className="flex items-center gap-2">
                         {post.status === 'DRAFT' && (
@@ -662,8 +692,10 @@ export const MarketingView: React.FC = () => {
                   <div key={ad.id} className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
                     <div className="flex items-start justify-between gap-3 mb-2">
                       <div>
-                        <strong className="text-sm font-bold text-neutral-900 block">{ad.campaign_name}</strong>
-                        <span className="text-neutral-500">{ad.platform} · {ad.start_date} s/d {ad.end_date}</span>
+                        <strong className="text-sm font-bold text-neutral-900 block">{ad.name || ad.campaign_name}</strong>
+                        <span className="text-neutral-500">
+                          {ad.platform} · {ad.creative_notes || `${ad.duration_days || 7} hari`}
+                        </span>
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] bg-neutral-200 text-neutral-700">
                         {ad.status}
@@ -671,7 +703,9 @@ export const MarketingView: React.FC = () => {
                     </div>
 
                     <div className="p-2.5 bg-white rounded-lg border border-neutral-200 flex items-center justify-between">
-                      <span className="font-bold text-neutral-800">Budget: {formatRupiah(ad.budget)}</span>
+                      <span className="font-bold text-neutral-800">
+                        Budget: {formatRupiah(ad.daily_budget ?? ad.budget ?? 0)} / hari
+                      </span>
                       <div className="flex items-center gap-2">
                         {ad.status === 'DRAFT' && (
                           <button

@@ -18,15 +18,21 @@ interface TrackingViewProps {
 }
 
 const PRODUCTION_STAGES = [
-  { name: 'Antrean Desain', defaultProgress: 10 },
-  { name: 'Proses Desain', defaultProgress: 25 },
-  { name: 'ACC Desain', defaultProgress: 40 },
-  { name: 'Cetak Pola', defaultProgress: 55 },
-  { name: 'Press Sublim', defaultProgress: 70 },
-  { name: 'Jahit', defaultProgress: 85 },
-  { name: 'QC & Finishing', defaultProgress: 95 },
-  { name: 'Siap Diambil/Kirim', defaultProgress: 100 },
+  { code: 'DESAIN', label: 'Desain', defaultProgress: 13 },
+  { code: 'APPROVAL', label: 'ACC Desain', defaultProgress: 25 },
+  { code: 'PRINTING', label: 'Cetak Pola', defaultProgress: 38 },
+  { code: 'PRESS', label: 'Press Sublim', defaultProgress: 50 },
+  { code: 'JAHIT', label: 'Jahit', defaultProgress: 63 },
+  { code: 'QC', label: 'QC & Finishing', defaultProgress: 75 },
+  { code: 'PACKING', label: 'Packing', defaultProgress: 88 },
+  { code: 'SELESAI', label: 'Siap Diambil/Kirim', defaultProgress: 100 },
 ];
+
+const getStageLabel = (code?: string) => {
+  if (!code) return 'BELUM DIMULAI';
+  const matched = PRODUCTION_STAGES.find((s) => s.code === code.toUpperCase());
+  return matched ? `${matched.code} (${matched.label})` : code;
+};
 
 export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -38,24 +44,24 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
   // Update modal state
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [targetJob, setTargetJob] = useState<Job | null>(null);
-  const [selectedStage, setSelectedStage] = useState(PRODUCTION_STAGES[0].name);
+  const [selectedStage, setSelectedStage] = useState(PRODUCTION_STAGES[0].code);
   const [progressVal, setProgressVal] = useState(PRODUCTION_STAGES[0].defaultProgress);
   const [noteVal, setNoteVal] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
   const handleOpenUpdate = (job: Job) => {
     setTargetJob(job);
-    const curStage = job.production?.stage || PRODUCTION_STAGES[0].name;
-    setSelectedStage(curStage);
-    const matched = PRODUCTION_STAGES.find((s) => s.name === curStage);
-    setProgressVal(matched ? matched.defaultProgress : (job.production?.progress || 10));
+    const curStage = (job.production?.stage || '').toUpperCase();
+    const matched = PRODUCTION_STAGES.find((s) => s.code === curStage);
+    setSelectedStage(matched ? matched.code : PRODUCTION_STAGES[0].code);
+    setProgressVal(matched ? matched.defaultProgress : (job.production?.progress || 13));
     setNoteVal('');
     setUpdateModalOpen(true);
   };
 
-  const handleStageSelect = (stageName: string) => {
-    setSelectedStage(stageName);
-    const matched = PRODUCTION_STAGES.find((s) => s.name === stageName);
+  const handleStageSelect = (stageCode: string) => {
+    setSelectedStage(stageCode);
+    const matched = PRODUCTION_STAGES.find((s) => s.code === stageCode);
     if (matched) {
       setProgressVal(matched.defaultProgress);
     }
@@ -152,7 +158,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
                 </tr>
               ) : (
                 filteredJobs.map((job) => {
-                  const currentStage = job.production?.stage || 'Antrean Desain';
+                  const currentStage = job.production?.stage || 'BELUM DIMULAI';
                   const progress = job.production?.progress || 0;
                   const isDone = progress >= 100;
 
@@ -175,7 +181,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
                               : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {currentStage}
+                          {getStageLabel(currentStage)}
                         </span>
                       </td>
                       <td className="py-3.5 px-4">
@@ -242,16 +248,16 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
                 <div className="grid grid-cols-2 gap-2">
                   {PRODUCTION_STAGES.map((st) => (
                     <button
-                      key={st.name}
+                      key={st.code}
                       type="button"
-                      onClick={() => handleStageSelect(st.name)}
+                      onClick={() => handleStageSelect(st.code)}
                       className={`p-2.5 rounded-xl border text-left font-bold transition flex items-center justify-between ${
-                        selectedStage === st.name
+                        selectedStage === st.code
                           ? 'border-[#ff1b1b] bg-[#ff1b1b]/5 text-[#ff1b1b]'
                           : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
                       }`}
                     >
-                      <span>{st.name}</span>
+                      <span>{st.label}</span>
                       <span className="text-[10px] text-neutral-400">{st.defaultProgress}%</span>
                     </button>
                   ))}
@@ -319,7 +325,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ jobs, onRefreshJobs 
                   <div key={idx} className="p-3 bg-neutral-50 border border-neutral-200 rounded-xl flex items-start gap-3">
                     <CheckCircle2 className="w-4 h-4 text-[#13a45a] shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <strong className="text-neutral-900 font-bold block">{step.stage} ({step.progress}%)</strong>
+                      <strong className="text-neutral-900 font-bold block">{getStageLabel(step.stage)}</strong>
                       {step.note && <span className="text-neutral-600 block mt-0.5">{step.note}</span>}
                     </div>
                     <span className="text-[10px] text-neutral-400 whitespace-nowrap">

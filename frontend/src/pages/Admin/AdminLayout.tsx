@@ -27,13 +27,27 @@ export type AdminTab =
   | 'marketing'
   | 'website'
   | 'cashflow'
-  | 'billing';
+  | 'billing'
+  | 'rbac';
+
+export const ADMIN_TAB_PERMISSION: Record<AdminTab, string> = {
+  dashboard: 'dashboard',
+  instructions: 'instructions',
+  tracking: 'tracking',
+  orderTypes: 'order_types',
+  marketing: 'marketing',
+  website: 'website',
+  cashflow: 'cashflow',
+  billing: 'billing',
+  rbac: 'rbac',
+};
 
 interface AdminLayoutProps {
   currentTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
   children: React.ReactNode;
   onRefreshAll?: () => void;
+  onSessionLoaded?: (session: UserSession) => void;
 }
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
@@ -41,6 +55,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   onTabChange,
   children,
   onRefreshAll,
+  onSessionLoaded,
 }) => {
   const [session, setSession] = useState<UserSession | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -48,30 +63,77 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
     async function checkAuth() {
       try {
         const me = await apiClient<any>('/api/auth/me');
+        if (!active) return;
+
         const role = me.role || me.user?.role;
         const username = me.username || me.user?.username || 'admin';
+        const full_name = me.full_name || me.user?.full_name || '';
+        const is_superadmin = Boolean(me.is_superadmin ?? me.user?.is_superadmin ?? role === 'superadmin');
+        const permissions: string[] = Array.isArray(me.permissions)
+          ? me.permissions
+          : Array.isArray(me.user?.permissions)
+            ? me.user.permissions
+            : [];
         const csrf = me.csrf || me.user?.csrf;
 
-        if (role !== 'admin') {
-          navigate('/login');
+        const hasAdminPortalAccess =
+          is_superadmin ||
+          role === 'superadmin' ||
+          permissions.some((p) => p !== 'design');
+
+        if (!hasAdminPortalAccess) {
+          if (permissions.includes('design')) {
+            navigate('/desain', { replace: true });
+          } else {
+            navigate('/login', { replace: true });
+          }
           return;
         }
-        setSession({
+
+        const resolvedSession: UserSession = {
           ok: true,
           username,
+          full_name,
           role,
+          is_superadmin,
+          permissions,
           csrf,
-        });
+        };
         if (csrf) setCsrfToken(csrf);
+        setSession((prev) => {
+          const prevKey = prev
+            ? JSON.stringify([prev.username, prev.role, prev.is_superadmin, prev.permissions])
+            : '';
+          const nextKey = JSON.stringify([
+            resolvedSession.username,
+            resolvedSession.role,
+            resolvedSession.is_superadmin,
+            resolvedSession.permissions,
+          ]);
+          if (prev && prevKey === nextKey) {
+            return prev;
+          }
+          queueMicrotask(() => onSessionLoaded?.(resolvedSession));
+          return resolvedSession;
+        });
       } catch {
-        navigate('/login');
+        if (active) navigate('/login');
       }
     }
     checkAuth();
-  }, [navigate]);
+    const onFocus = () => checkAuth();
+    window.addEventListener('focus', onFocus);
+    const interval = setInterval(checkAuth, 15000);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      clearInterval(interval);
+    };
+  }, [navigate, onSessionLoaded]);
 
   const handleLogout = async () => {
     try {
@@ -89,7 +151,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     setTimeout(() => setRefreshing(false), 600);
   };
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
+  const isSuperadmin = Boolean(session?.is_superadmin || session?.role === 'superadmin');
+
+  const allNavItems: Array<{
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+    superadminOnly?: boolean;
+  }> = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'instructions', label: 'Instruksi SPK', icon: <FileCheck2 className="w-4 h-4" /> },
     { id: 'tracking', label: 'Tracking Produksi', icon: <GitBranch className="w-4 h-4" /> },
@@ -98,7 +167,53 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'website', label: 'Website Publik', icon: <Globe className="w-4 h-4" /> },
     { id: 'cashflow', label: 'Cashflow', icon: <TrendingUp className="w-4 h-4" /> },
     { id: 'billing', label: 'Invoice & Kwitansi', icon: <Receipt className="w-4 h-4" /> },
+    {
+      id: 'rbac',
+      label: 'Manajemen RBAC',
+      icon: <ShieldCheck className="w-4 h-4" />,
+      superadminOnly: true,
+    },
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (item.superadminOnly) {
+      return isSuperadmin;
+    }
+    if (!session) {
+      return false;
+    }
+    if (isSuperadmin) {
+      return true;
+    }
+    const permKey = ADMIN_TAB_PERMISSION[item.id];
+    const perms = session.permissions || [];
+    return perms.includes(permKey);
+  });
+
+  const canAccessDesignWorkspace = Boolean(
+    session && (isSuperadmin || (session.permissions || []).includes('design'))
+  );
+
+  // Enforce tab permission on client navigation / direct URL entry
+  useEffect(() => {
+    if (!session) return;
+    if (isSuperadmin) return;
+
+    const currentPerm = ADMIN_TAB_PERMISSION[currentTab];
+    const perms = session.permissions || [];
+    const allowedCurrent = currentTab !== 'rbac' && perms.includes(currentPerm);
+
+    if (!allowedCurrent) {
+      const firstAllowed = navItems[0]?.id;
+      if (firstAllowed) {
+        onTabChange(firstAllowed);
+      } else if (perms.includes('design')) {
+        navigate('/desain', { replace: true });
+      } else {
+        navigate('/login', { replace: true });
+      }
+    }
+  }, [session, isSuperadmin, currentTab, navItems, onTabChange, navigate]);
 
   return (
     <div className="min-h-screen bg-[#eceae5] flex">
@@ -137,18 +252,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           })}
 
           {/* External Link to Designer Workspace */}
-          <a
-            href="/desain"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold text-neutral-400 hover:text-white hover:bg-[#181818] transition mt-2"
-          >
-            <div className="flex items-center gap-3">
-              <span className="text-neutral-500">🎨</span>
-              <span>Dashboard Desain</span>
-            </div>
-            <ExternalLink className="w-3.5 h-3.5 text-neutral-500" />
-          </a>
+          {canAccessDesignWorkspace && (
+            <a
+              href="/desain"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold text-neutral-400 hover:text-white hover:bg-[#181818] transition mt-2"
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-neutral-500">🎨</span>
+                <span>Dashboard Desain</span>
+              </div>
+              <ExternalLink className="w-3.5 h-3.5 text-neutral-500" />
+            </a>
+          )}
         </nav>
 
         {/* Sidebar Footer */}
@@ -185,9 +302,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-block text-xs text-neutral-500 font-medium">
-              Admin: <strong className="text-neutral-800">{session?.username || 'Admin'}</strong>
-            </span>
+            {isSuperadmin ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#101011] text-[#d4af37] border border-[#d4af37]/30 text-[11px] font-bold">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Superadmin: {session?.username}</span>
+              </span>
+            ) : (
+              <span className="hidden sm:inline-block text-xs text-neutral-500 font-medium">
+                {session?.role || 'Admin'}:{' '}
+                <strong className="text-neutral-800">{session?.username || 'Admin'}</strong>
+              </span>
+            )}
 
             <button
               onClick={handleRefresh}

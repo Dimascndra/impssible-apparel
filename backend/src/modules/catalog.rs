@@ -140,7 +140,7 @@ pub async fn send_catalog_media(
     .ok_or_else(|| AppError::NotFound("Media tidak ditemukan.".to_string()))?;
 
     let is_admin = extract_session(&jar, &state.session_secret)
-        .map(|s| s.role == "admin")
+        .map(|s| s.role == "admin" || s.role == "superadmin")
         .unwrap_or(false);
 
     if !is_admin {

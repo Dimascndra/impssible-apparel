@@ -114,12 +114,14 @@ export const PublicLanding: React.FC = () => {
         // Optional ticker
       }
 
-      // Check existing customer session
-      try {
-        const custRes = await apiClient<CustomerSummary>('/api/public/customer/summary');
-        if (custRes?.job) setCustomerData(custRes);
-      } catch {
-        // Not logged in as customer
+      // Check existing customer session only if customer previously signed in during this browser session
+      if (sessionStorage.getItem('imp_cust_active') === '1') {
+        try {
+          const custRes = await apiClient<CustomerSummary>('/api/public/customer/summary');
+          if (custRes?.job) setCustomerData(custRes);
+        } catch {
+          sessionStorage.removeItem('imp_cust_active');
+        }
       }
     }
     loadData();
@@ -169,6 +171,7 @@ export const PublicLanding: React.FC = () => {
         body: JSON.stringify({ spk: spkInput.trim(), code: codeInput.trim() }),
       });
       const summary = await apiClient<CustomerSummary>('/api/public/customer/summary');
+      sessionStorage.setItem('imp_cust_active', '1');
       setCustomerData(summary);
       showToast('Akses pesanan terbuka.');
     } catch (err: any) {
@@ -184,6 +187,7 @@ export const PublicLanding: React.FC = () => {
     } catch {
       // ignore
     }
+    sessionStorage.removeItem('imp_cust_active');
     setCustomerData(null);
     setSpkInput('');
     setCodeInput('');
@@ -221,6 +225,17 @@ export const PublicLanding: React.FC = () => {
     setSelectedProduct(null);
     document.body.classList.remove('modal-open');
   };
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeProductModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedProduct]);
 
   const firstHeroImage = heroMedia.find((item) => item.media_type === 'image');
   const aboutBackgroundUrl =

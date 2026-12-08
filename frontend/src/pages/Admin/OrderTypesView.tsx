@@ -47,7 +47,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
       setEditingMaterial(item);
       setMaterialName(item.name);
       setMaterialUnit(item.unit);
-      setMaterialCost(item.cost_per_unit);
+      setMaterialCost((item as any).unit_price ?? item.cost_per_unit ?? 0);
     } else {
       setEditingMaterial(null);
       setMaterialName('');
@@ -68,7 +68,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
           body: JSON.stringify({
             name: materialName.trim(),
             unit: materialUnit.trim(),
-            cost_per_unit: Number(materialCost),
+            unit_price: Number(materialCost),
           }),
         });
         alert('Bahan baku berhasil diperbarui.');
@@ -78,7 +78,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
           body: JSON.stringify({
             name: materialName.trim(),
             unit: materialUnit.trim(),
-            cost_per_unit: Number(materialCost),
+            unit_price: Number(materialCost),
           }),
         });
         alert('Bahan baku berhasil ditambahkan.');
@@ -110,9 +110,9 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
       setOtName(item.name);
       setOtPrice(item.selling_price);
       setOtMaterials(
-        (item.materials || []).map((m) => ({
+        (item.materials || []).map((m: any) => ({
           raw_material_id: m.raw_material_id,
-          qty_required: m.qty_required,
+          qty_required: m.qty ?? m.qty_required ?? 1,
         }))
       );
     } else {
@@ -149,8 +149,8 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
   // Compute calculated HPP live
   const calculateTotalHpp = () => {
     return otMaterials.reduce((sum, row) => {
-      const mat = rawMaterials.find((m) => m.id === row.raw_material_id);
-      const cost = mat ? mat.cost_per_unit : 0;
+      const mat = rawMaterials.find((m) => m.id === row.raw_material_id) as any;
+      const cost = mat ? (mat.unit_price ?? mat.cost_per_unit ?? 0) : 0;
       return sum + cost * (row.qty_required || 0);
     }, 0);
   };
@@ -165,7 +165,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
         selling_price: Number(otPrice),
         materials: otMaterials.map((m) => ({
           raw_material_id: Number(m.raw_material_id),
-          qty_required: Number(m.qty_required),
+          qty: Number(m.qty_required),
         })),
       };
 
@@ -244,7 +244,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
                   <div>
                     <strong className="text-neutral-900 font-bold block">{mat.name}</strong>
                     <span className="text-neutral-500 text-[11px]">
-                      {formatRupiah(mat.cost_per_unit)} / {mat.unit}
+                      {formatRupiah((mat as any).unit_price ?? mat.cost_per_unit ?? 0)} / {mat.unit}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -282,7 +282,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
               className="px-3.5 py-1.5 rounded-xl bg-[#ff1b1b] hover:bg-[#e01616] text-white text-xs font-bold uppercase transition flex items-center gap-1 shadow-md shadow-[#ff1b1b]/20"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Buat Jenis Order</span>
+              <span>Buat Jenis Order</span>
             </button>
           </div>
 
@@ -477,7 +477,7 @@ export const OrderTypesView: React.FC<OrderTypesViewProps> = ({
                           >
                             {rawMaterials.map((m) => (
                               <option key={m.id} value={m.id}>
-                                {m.name} ({formatRupiah(m.cost_per_unit)}/{m.unit})
+                                {m.name} ({formatRupiah((m as any).unit_price ?? m.cost_per_unit ?? 0)}/{m.unit})
                               </option>
                             ))}
                           </BrandSelect>

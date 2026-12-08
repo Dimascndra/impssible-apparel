@@ -16,6 +16,7 @@ use crate::auth::{
     cookie_secure_attr, get_client_ip, make_token, read_token, verify_csrf, AuthSession,
 };
 use crate::error::AppError;
+use crate::modules::rbac::resolve_user_access;
 use crate::state::AppState;
 
 const DUMMY_SALT_HEX: &str = "000000000000000000000000000000000000000000000000";
@@ -31,9 +32,11 @@ pub struct LoginPayload {
 pub struct DbUser {
     pub id: i32,
     pub username: String,
+    pub full_name: String,
     pub password_hash: String,
     pub salt: String,
     pub role: String,
+    pub is_active: bool,
 }
 
 pub fn get_host_domain_role(headers: &axum::http::HeaderMap) -> &'static str {
@@ -67,7 +70,7 @@ pub async fn auth_login(
     state.rate_limiter.check(&username.to_lowercase(), "auth_login_user", 25, Duration::from_secs(60)).await?;
 
     let user = sqlx::query_as::<_, DbUser>(
-        "SELECT id, username, password_hash, salt, role FROM users WHERE LOWER(username) = LOWER($1)"
+        "SELECT id, username, full_name, password_hash, salt, role, is_active FROM users WHERE LOWER(username) = LOWER($1)"
     )
     .bind(username)
     .fetch_optional(&state.pool)
@@ -85,6 +88,17 @@ pub async fn auth_login(
         return Err(AppError::Unauthorized("Username atau password salah.".to_string()));
     }
 
+    if !user.is_active {
+        return Err(AppError::Forbidden(
+            "Akun Anda dinonaktifkan oleh Superadmin. Hubungi Dimas Candra untuk aktivasi."
+                .to_string(),
+        ));
+    }
+
+    let access = resolve_user_access(&state.pool, &user.username)
+        .await?
+        .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid.".to_string()))?;
+
     let token = make_token(&user.username, &user.role, &state.session_secret);
     let session = read_token(&token, &state.session_secret);
     let csrf = session.map(|s| s.csrf).unwrap_or_default();
@@ -97,11 +111,17 @@ pub async fn auth_login(
     let body = json!({
         "ok": true,
         "username": user.username,
+        "full_name": user.full_name,
         "role": user.role,
+        "is_superadmin": access.is_superadmin,
+        "permissions": access.permissions,
         "csrf": csrf,
         "user": {
             "username": user.username,
-            "role": user.role
+            "full_name": user.full_name,
+            "role": user.role,
+            "is_superadmin": access.is_superadmin,
+            "permissions": access.permissions
         }
     });
 
@@ -124,14 +144,25 @@ pub async fn auth_me(
     let session = read_token(cookie.value(), &state.session_secret)
         .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid.".to_string()))?;
 
+    let access = resolve_user_access(&state.pool, &session.username)
+        .await?
+        .filter(|a| a.is_active)
+        .ok_or_else(|| AppError::Unauthorized("Akun tidak aktif atau tidak ditemukan.".to_string()))?;
+
     Ok(Json(json!({
         "ok": true,
-        "username": session.username,
-        "role": session.role,
+        "username": access.username,
+        "full_name": access.full_name,
+        "role": access.role,
+        "is_superadmin": access.is_superadmin,
+        "permissions": access.permissions,
         "csrf": session.csrf,
         "user": {
-            "username": session.username,
-            "role": session.role
+            "username": access.username,
+            "full_name": access.full_name,
+            "role": access.role,
+            "is_superadmin": access.is_superadmin,
+            "permissions": access.permissions
         }
     })))
 }
